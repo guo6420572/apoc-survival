@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import random
+import bisect
 import secrets
 import sys
 import threading
@@ -782,6 +783,19 @@ TOWER_BUFFS = [
 TOWER_BOSSES = ['吕布', '关羽', '曹操', '司马懿', '周瑜', '孙策', '诸葛亮', '张飞', '赵云', '孟获']
 # 每 100 层依次解锁一种新奖励，数组跑完后按更高档循环
 TOWER_REWARD_TYPES = ['将魂', '魂石', '图纸', '玄铁', '神兵', '上古钥匙', '神器碎片']
+# 将星塔按目标战力选阵容，避免不同层随机阵容造成 2 倍级难度跳变
+POWER_CFG_MULT = lambda cfg: (1 + 0.08 * cfg.get('bt', 0)) * (1 + 0.05 * cfg.get('aw', 0)) * (1 + 0.15 * cfg.get('equip', 0))
+TOWER_POOLS = {3: [], 4: [], 5: []}
+for _lv in LEVELS:
+    _es = list(_lv.get('enemies') or [])
+    for _n in (3, 4, 5):
+        if len(_es) >= _n:
+            _names = _es[:_n]
+            _base = _power(_names, {'bt': 0, 'aw': 0, 'equip': 0})
+            TOWER_POOLS[_n].append((_base, _names))
+for _n in TOWER_POOLS:
+    TOWER_POOLS[_n].sort(key=lambda x: x[0])
+
 TOWER_CACHE = {}
 
 
@@ -815,18 +829,26 @@ def _tower_floor(floor):
     ent = TOWER_CACHE.get(floor)
     if ent:
         return ent
-    # 100 层内沿用原阵容曲线；更深的层在后期强阵容里按层轮换，避免循环回弱阵容
-    src = LEVELS[min(699, (floor - 1) * 7)] if floor <= 100 else LEVELS[600 + ((floor * 37) % 100)]
     n = 3 if floor <= 20 else 4 if floor <= 40 else 5
-    enemies = list(src['enemies'][:n])
-    if floor % 5 == 0:
-        boss = TOWER_BOSSES[(floor // 5 - 1) % len(TOWER_BOSSES)]
-        if boss not in enemies:
-            enemies = [boss] + enemies[1:]
     cfg = {'level': 1 + floor,                     # 不封顶，逐层变强
            'bt': min(5, floor // 20),
            'aw': min(6, floor // 17),
            'equip': 1 if floor >= 40 else 0}
+    # 目标战力：线性平滑增长；反推阵容基础战力，选最接近的固定阵容
+    target = 1500 + 230 * (floor - 1)
+    if floor % 5 == 0:
+        target = int(target / 1.05)                # 预留 BOSS 替补的强度
+    desired = target / max(1.0, POWER_CFG_MULT(cfg) * (1 + 0.03 * floor))
+    pool = TOWER_POOLS[n]
+    idx = bisect.bisect_left(pool, (desired,))
+    idx = max(0, min(len(pool) - 1, idx))
+    if idx > 0 and abs(pool[idx - 1][0] - desired) <= abs(pool[idx][0] - desired):
+        idx -= 1
+    enemies = list(pool[idx][1])
+    if floor % 5 == 0:
+        boss = TOWER_BOSSES[(floor // 5 - 1) % len(TOWER_BOSSES)]
+        if boss not in enemies:
+            enemies = [boss] + enemies[1:]
     rng = random.Random(20261121 + floor)          # 每层固定，便于复现
     buffs = rng.sample(TOWER_BUFFS, 3)
     power = int(round(_power(enemies, cfg) * (1 + 0.03 * (cfg['level'] - 1))))
