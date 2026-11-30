@@ -2699,6 +2699,8 @@ function doSweepInner() {
       S.tower.floor = floor + 1;
       saveTower();
       notifyStaminaGrowth(capBefore);
+      bumpSeasonWeekly('tower', 1);
+      if (floor % 100 === 0) claimMilestone(floor, true);
       taskBump('battle'); taskBump('win'); taskBump('tower');
       const mark = fd.milestone ? '（百层里程碑 · 新奖励开启）' : (floor % 10 === 0 ? '（奖励升阶）' : '');
       line = `第 ${floor} 层${buff ? `（增益：${buff.name}）` : ''}：${fmtRewards(r)}${mark}`;
