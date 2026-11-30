@@ -156,11 +156,23 @@ function generalizeSkillDesc(skill, desc) {
   const owner = SKILL_OWNER.get(skill);
   return owner && desc.includes(owner) ? desc.split(owner).join('自身') : desc;
 }
+function scaleSkillDesc(desc, tier) {
+  if (!desc || tier <= 1) return desc;
+  const f = 1 + 0.12 * (tier - 1);
+  const num = (n) => String(Math.max(1, Math.round(Number(n) * f)));
+  let s = desc.replace(/(造成[^，。；]*?)(\d+(?:\.\d+)?)%/g, (m, p, n) => p + num(n) + '%');
+  s = s.replace(/(回复[^，。；]*?)(\d+(?:\.\d+)?)%/g, (m, p, n) => p + num(n) + '%');
+  s = s.replace(/(攻击|防御|暴击率|暴击伤害|速度|效果命中|效果抵抗|减伤|受到伤害|治疗效果|兵力上限|策略伤害|全属性|闪避|吸血|穿透)([+＋\-－])(\d+(?:\.\d+)?)%/g,
+    (m, stat, sign, n) => stat + sign + num(n) + '%');
+  return s;
+}
 function skillBookInfo(key) {
   const m = /^技能书·(\d+)阶·(.+)$/.exec(key || '');
   if (!m) return { key, tier: 1, skill: key || '', desc: '' };
   const skill = m[2];
-  return { key, tier: Number(m[1]), skill, desc: generalizeSkillDesc(skill, SKILL_DESC.get(skill)) };
+  const tier = Number(m[1]);
+  const desc = generalizeSkillDesc(skill, SKILL_DESC.get(skill));
+  return { key, tier, skill, desc: scaleSkillDesc(desc, tier) };
 }
 function tacticBookInfo(key) {
   const m = /^战法书·(\d+)阶·(.+)$/.exec(key || '');
@@ -203,6 +215,7 @@ const S = {
   support: [], bondDefs: [], bondTipPin: null,
   trials: null, trialData: null, trialState: { date: '', week: '', done: {} },
   worldBossData: null, worldBoss: { date: '', best: 0, bestPct: 0, claimed: [] },
+  dungeonDaily: { date: '', count: 0 },
   expedition: { slots: [null, null, null] }, expDraft: null,
   survival: { active: false, wave: 1, seed: 0, upgrades: [], pending: [], best: 0, milestones: [] }, survivalData: null,
   achieve: {
@@ -763,6 +776,19 @@ function loadWorldBossState() {
   syncWorldBoss();
 }
 function saveWorldBossState() { localStorage.setItem('sg_worldboss', JSON.stringify(S.worldBoss)); }
+const DUNGEON_DAILY_CAP = 20;
+function loadDungeonDaily() {
+  try { S.dungeonDaily = JSON.parse(localStorage.getItem('sg_dungeon_daily') || 'null') || { date: '', count: 0 }; }
+  catch (e) { S.dungeonDaily = { date: '', count: 0 }; }
+  syncDungeonDaily();
+}
+function saveDungeonDaily() { localStorage.setItem('sg_dungeon_daily', JSON.stringify(S.dungeonDaily)); }
+function syncDungeonDaily() {
+  const t = (typeof todayStr === 'function') ? todayStr() : new Date().toISOString().slice(0, 10);
+  if (S.dungeonDaily.date !== t) { S.dungeonDaily.date = t; S.dungeonDaily.count = 0; saveDungeonDaily(); }
+}
+function dungeonLeft() { syncDungeonDaily(); return Math.max(0, DUNGEON_DAILY_CAP - (S.dungeonDaily.count || 0)); }
+function useDungeonAttempt() { syncDungeonDaily(); if (dungeonLeft() <= 0) return false; S.dungeonDaily.count = (S.dungeonDaily.count || 0) + 1; saveDungeonDaily(); return true; }
 function syncWorldBoss() {
   const d = S.worldBossData;
   if (!d) return;
@@ -916,6 +942,12 @@ function redeemCode() {
     saveStamina(); renderStamina();
     if (el) el.value = '';
     flash('兑换成功：体力 +666');
+  } else if (code === '555') {
+    S.inventory['招贤令'] = (S.inventory['招贤令'] || 0) + 555;
+    S.inventory['金符'] = (S.inventory['金符'] || 0) + 555;
+    saveInventory(); renderWallet(); renderRecruit(); renderPool();
+    if (el) el.value = '';
+    flash('兑换成功：招贤令 +555，金符 +555');
   } else {
     flash('兑换码无效');
   }
@@ -1831,6 +1863,43 @@ function gainDupStar(name) {
   saveUnitProgress();
   return p.dupStar;
 }
+/* 动态战力：基础战力 × 等级成长 × 突破/觉醒/装备/将星/升星/技能/神器 */
+function unitPower(u) {
+  if (!u) return 0;
+  const lv = playerLevel();
+  const keys = ['武勇', '智谋', '统御', '机变', '威仪', '天命'];
+  let base = 0, grow = 0;
+  keys.forEach(k => { base += Number(u.stats[k] || 0); grow += Number((u.growth || {})[k] || 0) * (lv - 1); });
+  const lvMult = base > 0 ? (base + grow) / base : 1;
+  const p = S.unitProgress[u.name] || {};
+  const bt = Math.max(0, Math.min(8, p.bt || 0));
+  const aw = Math.max(0, Math.min(10, p.aw || 0));
+  const star = Math.max(0, Math.min(6, p.star || 0));
+  const dup = unitDupStar(u.name);
+  let eq = 0;
+  ['武器', '甲胄', '坐骑', '兵符'].forEach(s => { eq += Math.max(0, Math.min(8, ((p.equip || {})[s] || 0))); });
+  const sk = p.skills || {};
+  let sl = 0;
+  ['普攻', '战法', '奇谋'].forEach(t => { sl += Math.max(1, Math.min(15, sk[t] || 1)); });
+  let m = (1 + 0.06 * bt) * (1 + 0.04 * aw) * (1 + 0.02 * eq)
+        * (1 + 0.03 * star) * (1 + 0.10 * dup) * (1 + 0.02 * Math.max(0, sl - 3));
+  if (p.artifact && ARTIFACTS[p.artifact]) {
+    let av = 0;
+    Object.values(ARTIFACTS[p.artifact].stats || {}).forEach(v => { av += Number(v) || 0; });
+    m *= 1 + av * (1 + 0.30 * artifactLevel(p.artifact)) * 1.2;
+  }
+  if (p.relic && S.relics && S.relics[p.relic]) {
+    let rv = 0;
+    Object.values(S.relics[p.relic].stats || {}).forEach(v => { rv += Number(v) || 0; });
+    m *= 1 + rv * 0.8;
+  }
+  return Math.max(1, Math.round((u.power || 0) * lvMult * m));
+}
+function unitStarText(name) {
+  const d = unitDupStar(name);
+  const st = Math.max(0, Math.min(6, ((S.unitProgress[name] || {}).star || 0)));
+  return `升星${d}★ · 将星${st}阶`;
+}
 
 function renderDetailSlots(name) {
   const box = $('#detailSlots');
@@ -2050,6 +2119,16 @@ function upgradeTacticBook(key) {
   saveInventory(); renderBag();
   flash(`合成 ${next}`);
 }
+function upgradeSkillBook(key) {
+  const info = skillBookInfo(key);
+  if (info.tier >= 5) return;
+  if ((S.inventory[key] || 0) < 2) { flash('需要 2 本同技能同阶技能书'); return; }
+  const next = `技能书·${info.tier + 1}阶·${info.skill}`;
+  S.inventory[key] -= 2;
+  S.inventory[next] = (S.inventory[next] || 0) + 1;
+  saveInventory(); renderBag();
+  flash(`合成 ${next}`);
+}
 
 function synthesizeArtifact() {
   if ((S.inventory['神器碎片'] || 0) < 20) { flash('需要 20 个神器碎片'); return; }
@@ -2088,7 +2167,7 @@ function renderGrowth() {
   }
   const keys = ['武勇', '智谋', '统御', '机变', '威仪', '天命'];
   $('#growthStats').innerHTML = keys.map(k => `<div class="gs">${k}<b>${u.stats[k]}</b></div>`).join('') +
-    `<div class="gs wide">${u.faction} · ${u.rarity} · ${u.role} · ${u.troop} · 战力 ${u.power || '-'}</div>`;
+    `<div class="gs wide">${u.faction} · ${u.rarity} · ${u.role} · ${u.troop} · 战力 ${unitPower(u)} · 星力 ${u.star || 1} · ${unitStarText(u.name)}</div>`;
   const skills = ['普攻', '战法', '奇谋', '被动', '特色'];
   const skBox = $('#growthSkills');
   skBox.innerHTML = '<div class="grow-title">技能</div>';
@@ -2480,6 +2559,7 @@ function sweepRemaining(t) {
   if (!t) return 0;
   if (t.mode === 'tower') return Infinity;   // 无限塔
   if (t.mode === 'secret') return 11 - (t.floor || 1);
+  if (t.mode === 'dungeon') return dungeonLeft();
   return 999;
 }
 function sweepUnit(t) { return t && (t.mode === 'tower' || t.mode === 'secret') ? '层' : '次'; }
@@ -2493,6 +2573,7 @@ function sweepEligible(t) {
     if (!t.d) return '副本不存在';
     if (!S.clears['dungeon:' + t.d.id]) return '首次通关后可扫荡';
     if (teamCount() < 5) return '副本需要 5 人编队';
+    if (dungeonLeft() <= 0) return '今日副本次数已用完';
   }
   if (t.mode === 'ancient') {
     if (!t.d) return '上古阶段不存在';
@@ -2528,8 +2609,8 @@ function sweepInfo(t, max) {
       <span class="sweep-note">扫荡中触发奇遇会自动选择并结算。</span>`;
   }
   if (t.mode === 'dungeon') {
-    return `${costLine} · 当前可扫荡 <b>${max}</b> ${u}<br>单次：${esc(fmtRewards(t.d.reward || {}))}<br>
-      <span class="sweep-note">直接结算材料，不进入战斗。</span>`;
+    return `${costLine} · 当前可扫荡 <b>${max}</b> ${u} · 今日剩余 <b>${dungeonLeft()}/${DUNGEON_DAILY_CAP}</b><br>单次：${esc(fmtRewards(t.d.reward || {}))}<br>
+      <span class="sweep-note">直接结算材料，不进入战斗；每次扫荡计入副本次数。</span>`;
   }
   if (t.mode === 'tower') {
     return `从第 <b>${t.floor}</b> 层起自动推进，每层自动选择增益后结算。<br>
@@ -2671,6 +2752,7 @@ function doSweepInner() {
   let done = 0, encounters = 0;
   const want = S.sweep.count || 0;
   for (let i = 1; i <= want; i++) {
+    if (t.mode === 'dungeon' && dungeonLeft() <= 0) break;
     if (cost && !spendStamina(cost)) break;
     let r = {}, line = '';
     if (t.mode === 'level') {
@@ -2683,6 +2765,7 @@ function doSweepInner() {
         line = `${fmtRewards(r)} ｜ 奇遇「${enc.title}」→ ${enc.choice}：${fmtRewards(enc.effect)}`;
       } else line = fmtRewards(r);
     } else if (t.mode === 'dungeon') {
+      useDungeonAttempt();
       r = t.d.reward || {};
       addReward(r); taskBump('battle'); taskBump('win');
       line = fmtRewards(r);
@@ -2933,6 +3016,7 @@ async function init() {
   loadShopStock();
   loadTrialState();
   loadWorldBossState();
+  loadDungeonDaily();
   loadExpedition();
   loadSurvival();
   loadAchieve();
@@ -3040,6 +3124,8 @@ function challengeDungeon(id) {
 function renderDungeons() {
   const box = $('#dungeonGrid');
   if (!box) return;
+  const daily = $('#dungeonDaily');
+  if (daily) daily.innerHTML = `今日副本次数 <b>${dungeonLeft()}/${DUNGEON_DAILY_CAP}</b> · 每日 0 点重置`;
   box.innerHTML = '';
   const cats = [...new Set(S.dungeons.map(x => x.cat))];
   cats.forEach(cat => {
@@ -3853,13 +3939,13 @@ function towerProgress() {
 }
 
 function renderHome() {
-  const owned = S.owned.map(n => S.by[n]).filter(Boolean).sort((a, b) => (b.power || 0) - (a.power || 0));
+  const owned = S.owned.map(n => S.by[n]).filter(Boolean).sort((a, b) => unitPower(b) - unitPower(a));
   const picks = owned.slice(0, 3);
   const art = picks.map(u => `<div class="art" style="background-image:url('/portrait_thumb/${encodeURIComponent(u.name)}')"></div>`).join('');
   const unlocked = S.progress.unlocked || 1;
   const level = Math.min(100, 1 + Math.floor((unlocked - 1) / 7));
   const exp = ((unlocked - 1) % 7) / 7 * 100;
-  const power = owned.slice(0, 5).reduce((a, u) => a + (u.power || 0), 0);
+  const power = owned.slice(0, 5).reduce((a, u) => a + unitPower(u), 0);
   const lordFace = (typeof lordArtUrl === 'function') ? lordArtUrl(true) : '';
   const avatar = lordFace || (owned[0] ? `/portrait_thumb/${encodeURIComponent(owned[0].name)}` : '');
   $('#homeHero').innerHTML = `${art}<div class="veil"></div>
@@ -3923,8 +4009,8 @@ function renderRoster() {
   const rarOrder = { '绝世': 0, '传奇': 1, '精良': 2, '普通': 3 };
   const sort = S.rosterSort || 'power';
   list.sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name, 'zh')
-    : sort === 'rarity' ? (rarOrder[a.rarity] - rarOrder[b.rarity]) || (b.power - a.power)
-    : (b.power || 0) - (a.power || 0));
+    : sort === 'rarity' ? (rarOrder[a.rarity] - rarOrder[b.rarity]) || (unitPower(b) - unitPower(a))
+    : (unitPower(b) - unitPower(a)));
   const count = $('#rosterCount');
   if (count) count.textContent = `${list.length} / ${S.owned.length}`;
   box.innerHTML = list.map(u => {
@@ -3934,7 +4020,7 @@ function renderRoster() {
         <span class="rc-rar">${u.rarity}</span>
       </div>
       <div class="rc-meta"><b>${esc(u.name)}</b><em>${esc(u.role)}</em>
-        <div class="rc-stats"><span>Lv ${lv}</span><span>战力 ${u.power || '-'}</span><span>星力 ${u.star || 1}</span></div>
+        <div class="rc-stats"><span>Lv ${lv}</span><span>战力 ${unitPower(u)}</span><span>星力 ${u.star || 1}</span><span>${unitStarText(u.name)}</span></div>
       </div></div>`;
   }).join('') || '<div class="roster-empty">暂无可查看武将，先去招贤馆招募。</div>';
   box.querySelectorAll('.roster-card').forEach(el => el.onclick = () => openDetail(el.dataset.name));
@@ -4466,7 +4552,7 @@ function openDetail(name) {
   box.className = 'detail-box fac-' + fac;
   box.style.setProperty('--fac', color);
   $('#detailName').textContent = u.name;
-  $('#detailSub').textContent = `${u.faction} · ${u.rarity} · ${u.role} · ${u.troop} · 星力 ${u.star || 1} · 升星 ${unitDupStar(u.name)}★` +
+  $('#detailSub').textContent = `${u.faction} · ${u.rarity} · ${u.role} · ${u.troop} · 战力 ${unitPower(u)} · 星力 ${u.star || 1} · ${unitStarText(u.name)}` +
     (((S.unitProgress[name] || {}).branch && BRANCHES[(S.unitProgress[name] || {}).branch])
       ? ` · ${BRANCHES[S.unitProgress[name].branch].name}` : '');
   const stats = ['武勇', '智谋', '统御', '机变', '威仪', '天命'];
@@ -4546,7 +4632,7 @@ function renderPool() {
     d.className = 'unit' + (used ? ' used' : '') + (inSup ? ' support' : '');
     d.innerHTML = `<div class="uph" style="background-image:url('${pthumb(u.name)}')"></div>
       <div class="umeta"><div class="n">${esc(u.name)}</div>
-      <div class="r">${esc(u.role)} · ${esc(u.faction)}</div><div class="ustar">星力 ${u.star || 1} · 升星 ${unitDupStar(u.name)}★</div></div>
+      <div class="r">${esc(u.role)} · ${esc(u.faction)}</div><div class="ustar">战力 ${unitPower(u)} · 星力 ${u.star || 1} · ${unitStarText(u.name)}</div></div>
       <div class="rar ${u.rarity}">${u.rarity}</div>${inSup ? '<i class="sup-mark">助</i>' : ''}`;
     d.onclick = () => addUnit(u.name);
     pool.appendChild(d);
@@ -4699,7 +4785,7 @@ function fillTeam(n) {
   ensureTeamSlots();
   if (teamCount() >= n) return;
   const pool = S.units.filter(u => S.owned.includes(u.name) && !S.a.includes(u.name) &&
-    !(S.support || []).includes(u.name)).sort((a, b) => (b.power || 0) - (a.power || 0));
+    !(S.support || []).includes(u.name)).sort((a, b) => unitPower(b) - unitPower(a));
   while (teamCount() < n) {
     const reserve = Math.max(0, n - teamCount() - 1);
     let idx = pool.findIndex(u => starOf(u.name) <= starRemain() - reserve);
@@ -4773,7 +4859,7 @@ function smartFormation() {
   const isBackTroop = u => u.troop === '弓兵' || u.troop === '方士';
   const frontTarget = cap >= 5 ? 3 : Math.max(1, Math.ceil(cap / 2));
   const score = (u, section) => {
-    let v = u.power || 0;
+    let v = unitPower(u);
     enemyTroops.forEach(t => {
       if (TROOP_COUNTER[u.troop] === t) v += 90;
       if (TROOP_COUNTER[t] === u.troop) v -= 45;
@@ -4866,7 +4952,9 @@ function bagCard(type, k) {
   if (type === 'skillBook' || type === 'tacticBook') {
     const cat = itemCat(type, k);
     const btn = type === 'tacticBook' && tacticBookInfo(k).tier < 6
-      ? `<button class="mini ghost bc-btn" onclick="upgradeTacticBook('${esc(k)}')">2本升阶</button>` : '';
+      ? `<button class="mini ghost bc-btn" onclick="upgradeTacticBook('${esc(k)}')">2本升阶</button>`
+      : type === 'skillBook' && skillBookInfo(k).tier < 5
+        ? `<button class="mini ghost bc-btn" onclick="upgradeSkillBook('${esc(k)}')">2本升阶</button>` : '';
     return `<div class="bag-card">
       <div class="bc-head">${catChip(cat)}<b title="${esc(meta.name)}">${esc(meta.name)}</b>
         <em>${esc(meta.tier)}</em><span class="bc-n">×${n}</span></div>
@@ -4968,7 +5056,7 @@ function renderBag(tab) {
 function openBag() { renderBag(); $('#bag').hidden = false; }
 
 /* 存档导出 / 导入：只处理游戏数据键，画质与音量等设置不随存档走 */
-const SAVE_KEYS = ['sg_config', 'sg_progress', 'sg_clears', 'sg_inventory', 'sg_units', 'sg_formation', 'sg_owned', 'sg_gacha', 'sg_tower', 'sg_stamina', 'sg_secret', 'sg_season', 'sg_shop', 'sg_story', 'sg_tasks', 'sg_chapters', 'sg_relics', 'sg_trials', 'sg_achieve', 'sg_affinity', 'sg_worldboss', 'sg_expedition', 'sg_survival', 'sg_ancientrun', 'sg_newbie', 'sg_codexgift', 'sg_artifacts'];
+const SAVE_KEYS = ['sg_config', 'sg_progress', 'sg_clears', 'sg_inventory', 'sg_units', 'sg_formation', 'sg_owned', 'sg_gacha', 'sg_tower', 'sg_stamina', 'sg_secret', 'sg_season', 'sg_shop', 'sg_story', 'sg_tasks', 'sg_chapters', 'sg_relics', 'sg_trials', 'sg_achieve', 'sg_affinity', 'sg_worldboss', 'sg_expedition', 'sg_survival', 'sg_ancientrun', 'sg_newbie', 'sg_codexgift', 'sg_artifacts', 'sg_dungeon_daily'];
 
 function saveSummary() {
   let n = 0, bytes = 0;
@@ -4980,6 +5068,7 @@ function saveSummary() {
 }
 
 function exportSave() {
+  if (window.SGAccount && SGAccount.exportCurrent) { SGAccount.exportCurrent(); return; }
   const data = {};
   for (const k of SAVE_KEYS) {
     const v = localStorage.getItem(k);
@@ -5003,6 +5092,7 @@ function exportSave() {
 }
 
 function importSave(file) {
+  if (window.SGAccount && SGAccount.importCurrent) { SGAccount.importCurrent(); return; }
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
@@ -5067,6 +5157,20 @@ function bind() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) AudioSys.suspend(); else AudioSys.resume();
   });
+  const homeMore = $('#homeMore'), cityMore = $('#cityMore');
+  if (homeMore && cityMore) {
+    const applyHomeMore = (open) => {
+      cityMore.hidden = !open;
+      homeMore.textContent = open ? '收起更多玩法' : '更多玩法（14）';
+      homeMore.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    applyHomeMore(localStorage.getItem('sg_home_more') === '1');
+    homeMore.onclick = () => {
+      const open = cityMore.hidden;
+      localStorage.setItem('sg_home_more', open ? '1' : '0');
+      applyHomeMore(open);
+    };
+  }
   $('#openSettings').onclick = () => { setupSettings(); $('#settingsModal').hidden = false; };
   $('#closeSettings').onclick = () => { $('#settingsModal').hidden = true; };
   $('#setQuality').onchange = (e) => {
@@ -5421,6 +5525,7 @@ async function startBattle() {
   if (S.mode === 'none' || !S.b.length) { flash('请先在征战选择关卡'); showScreen('campaign'); return false; }
   if (teamStar() > starCap()) { flash(`星力超限：${teamStar()}/${starCap()}，请下阵高星力武将`); return false; }
   if (teamCount() < needA) { flash(isSecret ? '秘境需要至少 3 名武将' : `请先编满 ${needA} 名武将`); return false; }
+  if (S.mode === 'dungeon' && dungeonLeft() <= 0) { flash('今日副本次数已用完，明日再来'); return false; }
   if (isTrial) {
     const err = trialRuleError(S.a, S.trialData);
     if (err) { flash(err); return false; }
@@ -5543,6 +5648,7 @@ async function startBattle() {
     return false;
   }
   if (data.error) { flash(data.error); return false; }
+  if (S.mode === 'dungeon') useDungeonAttempt();
   S.session = data.session;
   S.battleStats = {};
   S.battleDetail = {};

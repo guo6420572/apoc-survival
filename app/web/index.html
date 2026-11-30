@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#07090c">
 <title>三国 · 将星录</title>
-<link rel="stylesheet" href="/style.css?v=20261127content8">
+<link rel="stylesheet" href="/style.css?v=20261127content11">
 </head>
 <body>
 <div id="app">
@@ -49,7 +49,8 @@
       <button data-go="dungeon"><i class="tile-ico" data-ch="副"></i><span class="tile-txt"><b>副本</b><em>材料产出</em></span></button>
       <button data-go="secret"><i class="tile-ico" data-ch="秘"></i><span class="tile-txt"><b>秘境</b><em>随机构筑</em></span></button>
     </div>
-    <div class="city-secondary home-tiles">
+    <button id="homeMore" class="home-more" type="button">更多玩法（14）</button>
+    <div id="cityMore" class="city-secondary home-tiles" hidden>
       <button data-go="ancient"><i class="tile-ico" data-ch="古"></i><span class="tile-txt"><b>上古</b><em>神兽神兵</em></span></button>
       <button data-go="trial"><i class="tile-ico" data-ch="炼"></i><span class="tile-txt"><b>试炼</b><em>每日轮换</em></span></button>
       <button data-go="worldboss"><i class="tile-ico" data-ch="伐"></i><span class="tile-txt"><b>世界首领</b><em>每日伤害</em></span></button>
@@ -110,6 +111,7 @@
       <div class="ph-title"><span class="ph-kicker">材料本</span><h2>副本</h2></div>
       <button data-back class="ph-back">‹ 返回主城</button>
     </div>
+    <div id="dungeonDaily" class="dungeon-daily"></div>
     <div id="dungeonGrid" class="dungeon-grid"></div>
   </section>
 
@@ -493,7 +495,7 @@
     </div>
     <input id="importFile" type="file" accept="application/json,.json" hidden>
     <div class="bmenu-actions"><button id="clearSave" class="ghost">清空本地存档</button></div>
-    <div class="build-tag">构建 v20261127content8 · 技能伤害归一</div>
+    <div class="build-tag">构建 v20261127content11 · 账户存档 · 大字体</div>
   </div>
 </div>
 
@@ -619,8 +621,8 @@
 <script src="/story_data.js?v=20261127st2"></script>
 <script src="/hero_show_data.js?v=20261123z14"></script>
 <script src="/hero_show.js?v=20261127z15"></script>
-<script src="/meta.js?v=20261127content8"></script>
-<script src="/app.js?v=20261127content8"></script>
+<script src="/meta.js?v=20261127content11"></script>
+<script src="/app.js?v=20261127content11"></script>
 <script>
 /* 自动更新：后台标签页发现 app.js 版本变化时静默刷新，避免长期挂着的旧页面继续用旧逻辑 */
 (function () {

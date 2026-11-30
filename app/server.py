@@ -903,12 +903,12 @@ def worldboss_today():
     pool = [n for n in REC if n != boss and REC[n]['阵营'] != REC[boss]['阵营']]
     rng.shuffle(pool)
     enemies = [boss] + pool[:4]
-    cfg = {'level': 60, 'bt': 3, 'aw': 3, 'equip': 0}
+    cfg = {'level': 100, 'bt': 8, 'aw': 10, 'equip': 1}
     tiers = [
-        {'pct': 10, 'reward': {'铜钱': 15000, '兵书': 50}},
-        {'pct': 30, 'reward': {'将魂': 15, '塔币': 500}},
-        {'pct': 60, 'reward': {'招贤令': 3, '金符': 2}},
-        {'pct': 100, 'reward': {'招贤令': 5, '神兵': 2}},
+        {'pct': 10, 'reward': {'铜钱': 40000, '兵书': 150, '将魂': 20}},
+        {'pct': 30, 'reward': {'将魂': 80, '塔币': 2000, '玄铁': 10}},
+        {'pct': 60, 'reward': {'招贤令': 10, '金符': 5, '神器碎片': 5}},
+        {'pct': 100, 'reward': {'招贤令': 20, '神兵': 10, '金符': 10}},
     ]
     data = {'date': key, 'name': f'世界首领·{boss}', 'boss': boss,
             'enemies': enemies, 'config': cfg, 'tiers': tiers,
