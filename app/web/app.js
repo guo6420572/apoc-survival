@@ -2540,7 +2540,7 @@ function sweepTarget() {
   const sw = S.sweep || {};
   if (sw.mode === 'level') return { mode: 'level', lv: S.levelData };
   if (sw.mode === 'dungeon') return { mode: 'dungeon', d: S.dungeons.find(x => x.id === sw.id) };
-  if (sw.mode === 'tower') return { mode: 'tower', floor: S.tower.floor || 1, data: S.towerFloors[(S.tower.floor || 1) - 1] };
+  if (sw.mode === 'tower') return towerSweepTarget();
   if (sw.mode === 'ancient') return { mode: 'ancient', d: S.ancient.find(x => x.id === sw.id) };
   if (sw.mode === 'secret') return { mode: 'secret', floor: S.secret.active ? (S.secret.floor || 1) : 1 };
   return null;
@@ -2581,6 +2581,7 @@ function sweepEligible(t) {
     if (teamCount() < 8) return '上古需要 8 人编队';
   }
   if (t.mode === 'tower') {
+    if (towerClearedFloor() < 1) return '先通关至少一层才能扫荡';
     if (!t.data) return '塔层数据载入中，请稍候再试';
     if (teamCount() < 5) return '将星塔需要 5 人编队';
   }
@@ -2593,7 +2594,7 @@ function sweepEligible(t) {
 function sweepTitle(t) {
   if (t.mode === 'level') return `一键扫荡 · 第 ${t.lv.id} 关 ${t.lv.name}`;
   if (t.mode === 'dungeon') return `扫荡副本 · ${t.d.cat} · ${t.d.difficulty}`;
-  if (t.mode === 'tower') return `扫荡将星塔 · 第 ${t.floor} 层`;
+  if (t.mode === 'tower') return `扫荡将星塔 · 第 ${t.floor} 层（已通关）`;
   if (t.mode === 'ancient') return `扫荡上古 · ${t.d.beast} 第 ${t.d.stage} 阶段`;
   if (t.mode === 'secret') return `扫荡秘境 · 第 ${t.floor} 层起`;
   return '一键扫荡';
@@ -2613,9 +2614,9 @@ function sweepInfo(t, max) {
       <span class="sweep-note">直接结算材料，不进入战斗；每次扫荡计入副本次数。</span>`;
   }
   if (t.mode === 'tower') {
-    return `扫荡当前第 <b>${t.floor}</b> 层，自动选择增益并结算，<b>只推进 1 层</b>。<br>
+    return `扫荡已通关的第 <b>${t.floor}</b> 层，只结算重复奖励，<b>不推进层数、不突破未通关关卡</b>。<br>
       当前奖励第 <b>${t.data.tier || Math.floor((t.floor - 1) / 10) + 1}</b> 阶 · 本层：${esc(fmtRewards(t.data.reward || {}))}<br>
-      <span class="sweep-note">无体力消耗；每 10 层奖励升阶，每 100 层开启新奖励。</span>`;
+      <span class="sweep-note">无体力消耗；想解锁下一层请手动挑战。</span>`;
   }
   if (t.mode === 'ancient') {
     return `首次通关后可扫荡，直接结算奖励。<br>本次可扫荡 <b>${max}</b> ${u}<br>
@@ -2769,23 +2770,13 @@ function doSweepInner() {
       addReward(r); taskBump('battle'); taskBump('win');
       line = fmtRewards(r);
     } else if (t.mode === 'tower') {
-      const floor = S.tower.floor || 1;
-      const fd = S.towerFloors[floor - 1];
-      if (!fd) break;
-      const capBefore = staminaCap();
+      const floor = t.floor || towerClearedFloor();
+      const fd = t.data || S.towerFloors[floor - 1];
+      if (!fd || floor < 1) break;
       r = fd.reward || {};
       addReward(r);
-      const buffs = fd.buffs || [];
-      const buff = buffs.length ? buffs[Math.floor(Math.random() * buffs.length)] : null;
-      S.tower.best = Math.max(S.tower.best || 1, floor);
-      S.tower.floor = floor + 1;
-      saveTower();
-      notifyStaminaGrowth(capBefore);
-      bumpSeasonWeekly('tower', 1);
-      if (floor % 100 === 0) claimMilestone(floor, true);
-      taskBump('battle'); taskBump('win'); taskBump('tower');
-      const mark = fd.milestone ? '（百层里程碑 · 新奖励开启）' : (floor % 10 === 0 ? '（奖励升阶）' : '');
-      line = `第 ${floor} 层${buff ? `（增益：${buff.name}）` : ''}：${fmtRewards(r)}${mark}`;
+      taskBump('battle'); taskBump('win');
+      line = `第 ${floor} 层（已通关·重复奖励）：${fmtRewards(r)}`;
     } else if (t.mode === 'ancient') {
       r = t.d.reward || {};
       addReward(r);
@@ -4320,6 +4311,12 @@ function renderShop() {
 }
 
 /* 无限将星塔：楼层数据按 200 层一段按需拉取 */
+function towerClearedFloor() { return Math.max(0, (S.tower.floor || 1) - 1); }
+function towerSweepTarget() {
+  const f = towerClearedFloor();
+  if (!f) return { mode: 'tower', floor: 0, data: null };
+  return { mode: 'tower', floor: f, data: S.towerFloors && S.towerFloors[f - 1] };
+}
 const TOWER_BLOCK = 200;
 async function ensureTowerFloors(n) {
   if (!S.towerFloors) S.towerFloors = [];
@@ -4347,6 +4344,12 @@ function renderTower() {
     $('#towerBuffs').innerHTML = '';
     $('#towerEnemies').innerHTML = '';
     $('#towerChallenge').disabled = true;
+    const sw0 = $('#towerSweep');
+    if (sw0) {
+      const cf0 = towerClearedFloor();
+      sw0.disabled = cf0 < 1;
+      sw0.textContent = cf0 >= 1 ? `扫荡第 ${cf0} 层（已通关）` : '通关一层后可扫荡';
+    }
     ensureTowerFloors(floor + 12).then(() => { if ((S.tower.floor || 1) === floor) renderTower(); });
     return;
   }
@@ -4373,6 +4376,12 @@ function renderTower() {
   const bt = $('#towerChallenge');
   bt.disabled = !S.towerBuff;
   bt.textContent = S.towerBuff ? `挑战第 ${floor} 层` : '先选择一个增益';
+  const sw = $('#towerSweep');
+  if (sw) {
+    const cf = towerClearedFloor();
+    sw.disabled = cf < 1;
+    sw.textContent = cf >= 1 ? `扫荡第 ${cf} 层（已通关）` : '通关一层后可扫荡';
+  }
 }
 
 async function challengeTower() {
