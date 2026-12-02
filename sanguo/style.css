@@ -3222,40 +3222,56 @@ button{touch-action:manipulation}
 .stamina-line small{font-size:11px}
 .bmenu-row{font-size:13.5px}
 .home-info .info-row,.home-info .info-label{font-size:12.5px}
+/* ==== 缺陷修复 批次1（2026-12-02） ==== */
+/* 1) 武将卡数据行溢出：4 条压缩在 106px 内导致文字叠字 */
+.rc-stats{
+  display:grid!important;grid-template-columns:auto auto!important;
+  justify-content:space-between!important;column-gap:6px!important;row-gap:0!important;
+  font-size:9.5px!important;line-height:1.35!important;white-space:nowrap!important;
+  margin-top:2px!important}
+.rc-stats span{display:block!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.rc-stats span:nth-child(4){font-size:8.5px!important;letter-spacing:0!important}
+/* 2) 顶栏资源行横向溢出 9px */
+.hud{overflow:hidden!important}
+/* 3) 各页 page-head 被顶栏压住：给页面容器留出上边距 */
+.screen-page{padding-top:8px!important;box-sizing:border-box!important}
 
-/* ================= UI 新祥纹 v5 接入 · 2026-12-02 ================= */
-/* v=ui5 · 素材源：assets/ui/新祥纹/（美术素材/UI素材/新祥纹，3.0MB 共 39 件） */
+/* ==== 缺陷修复 批次2（2026-12-02） ==== */
+/* 4) 副本卡内三组难度按钮换行错乱：改单列三行，组内左按钮+扫荡 */
+.dc-btns{display:grid!important;grid-template-columns:1fr!important;gap:5px!important}
+.dc-pair{display:grid!important;grid-template-columns:1fr 40px!important;gap:5px!important;align-items:stretch!important}
+.dc-pair>button:first-child{width:100%!important}
 
-/* 1 面板：竖版卡框做 border-image，四角迷你云头自适应任意宽高 */
-.panel,
-.overlay-box,
-.bmenu-box,
-.detail-box,
-.tower-info,
-.season-task{
-  border:13px solid transparent!important;
-  border-image:url('assets/ui/新祥纹/panel_card.png?v=ui5') 54 fill / 13px / 0 round!important;
-  background-color:transparent!important;
-  background-image:none!important;
-  box-shadow:0 18px 46px rgba(0,0,0,.6)!important}
-.panel .panel-body,
-.overlay-box .ob-body{background:transparent!important}
-
-/* 2 主城 14 个入口图标（圆环内换铜线国风图标，汉字隐去） */
-#homeScreen .home-tiles button[data-go="campaign"] .tile-ico{background:url('assets/ui/新祥纹/icon_battle.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="recruit"] .tile-ico{background:url('assets/ui/新祥纹/icon_recruit.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="shop"] .tile-ico{background:url('assets/ui/新祥纹/icon_shop.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="tower"] .tile-ico{background:url('assets/ui/新祥纹/icon_tower.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="dungeon"] .tile-ico{background:url('assets/ui/新祥纹/icon_dungeon.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="secret"] .tile-ico{background:url('assets/ui/新祥纹/icon_realm.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="ancient"] .tile-ico{background:url('assets/ui/新祥纹/icon_ancient.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="trial"] .tile-ico{background:url('assets/ui/新祥纹/icon_trial.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="roster"] .tile-ico{background:url('assets/ui/新祥纹/icon_hero.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="growth"] .tile-ico{background:url('assets/ui/新祥纹/icon_grow.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="codex"] .tile-ico{background:url('assets/ui/新祥纹/icon_codex.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="quest"] .tile-ico{background:url('assets/ui/新祥纹/icon_quest.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="travel"] .tile-ico{background:url('assets/ui/新祥纹/icon_travel.png?v=ui5') center/86% no-repeat!important}
-#homeScreen .home-tiles button[data-go="season"] .tile-ico{background:url('assets/ui/新祥纹/icon_season.png?v=ui5') center/86% no-repeat!important}
+/* ==== UI 新祥纹 v5 · 安全接入（不占布局） ==== */
+/* A 主城 20 个入口：42px 圆章，有图出图、无图留字 */
+#homeScreen .home-tiles button .tile-ico{
+  width:42px!important;height:42px!important;border-radius:50%!important;
+  overflow:hidden!important;position:relative!important;
+  background-color:#141e1b!important;border:0!important;
+  box-shadow:inset 0 0 0 1px rgba(195,164,104,.34),inset 0 0 14px rgba(0,0,0,.62),0 3px 10px rgba(0,0,0,.45)!important}
+#homeScreen .home-tiles button .tile-ico::before{
+  font-size:17px!important;color:#d9c08a!important;opacity:1!important}
+#homeScreen .home-tiles button[data-go] .tile-ico{
+  background-size:88%!important;filter:brightness(1.02) saturate(.92) contrast(1)!important}
+#homeScreen .home-tiles button[data-go] .tile-ico::after{
+  content:""!important;position:absolute!important;inset:0!important;border-radius:50%!important;
+  pointer-events:none!important;
+  background:radial-gradient(circle at 50% 44%,rgba(0,0,0,0) 46%,rgba(7,13,11,.42) 100%)!important;
+  box-shadow:inset 0 0 0 1px rgba(195,164,104,.18)!important}
+#homeScreen .home-tiles button[data-go="campaign"] .tile-ico{background:url('assets/ui/新祥纹/icon_battle.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="recruit"] .tile-ico{background:url('assets/ui/新祥纹/icon_recruit.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="shop"] .tile-ico{background:url('assets/ui/新祥纹/icon_shop.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="tower"] .tile-ico{background:url('assets/ui/新祥纹/icon_tower.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="dungeon"] .tile-ico{background:url('assets/ui/新祥纹/icon_dungeon.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="secret"] .tile-ico{background:url('assets/ui/新祥纹/icon_realm.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="ancient"] .tile-ico{background:url('assets/ui/新祥纹/icon_ancient.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="trial"] .tile-ico{background:url('assets/ui/新祥纹/icon_trial.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="roster"] .tile-ico{background:url('assets/ui/新祥纹/icon_hero.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="growth"] .tile-ico{background:url('assets/ui/新祥纹/icon_grow.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="codex"] .tile-ico{background:url('assets/ui/新祥纹/icon_codex.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="quest"] .tile-ico{background:url('assets/ui/新祥纹/icon_quest.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="travel"] .tile-ico{background:url('assets/ui/新祥纹/icon_travel.png?v=ui5') center/88% no-repeat!important}
+#homeScreen .home-tiles button[data-go="season"] .tile-ico{background:url('assets/ui/新祥纹/icon_season.png?v=ui5') center/88% no-repeat!important}
 #homeScreen .home-tiles button[data-go="campaign"] .tile-ico::before,
 #homeScreen .home-tiles button[data-go="recruit"] .tile-ico::before,
 #homeScreen .home-tiles button[data-go="shop"] .tile-ico::before,
@@ -3271,116 +3287,137 @@ button{touch-action:manipulation}
 #homeScreen .home-tiles button[data-go="travel"] .tile-ico::before,
 #homeScreen .home-tiles button[data-go="season"] .tile-ico::before{content:none!important}
 
-/* 3 主按钮：哑光铜底 + 墨青文字条 */
-.start,.menu-primary{
+/* B 主按钮（仅 .menu-primary） */
+.menu-primary{
   background:url('assets/ui/新祥纹/btn_primary.png?v=ui5') center/100% 100% no-repeat!important;
-  color:#f4ecd6!important;border:0!important;border-radius:0!important;
-  text-shadow:0 1px 3px rgba(0,0,0,.8)!important;
-  box-shadow:0 8px 22px rgba(0,0,0,.45)!important}
-.start:hover,.menu-primary:hover{color:#fff6e2!important;filter:brightness(1.07)!important}
-
-/* 4 次按钮：描边款 */
-.mini,.mini.ghost{
-  background:url('assets/ui/新祥纹/btn_secondary.png?v=ui5') center/100% 100% no-repeat!important;
-  border:0!important;border-radius:0!important;color:#dfe7dc!important}
-
-/* 5 分会隔线 */
-.section-head::after{
-  background:url('assets/ui/新祥纹/decor_divider.png?v=ui5') center/100% 100% no-repeat!important;
-  height:14px!important;opacity:.95!important}
-
-/* 6 标签选中：青玉胶囊 */
-.pool-tabs button.active,.chip.active{
-  background:url('assets/ui/新祥纹/panel_pill.png?v=ui5') center/100% 100% no-repeat!important;
-  border-color:transparent!important;color:#f4ecd6!important;box-shadow:none!important}
-
-/* 7 宿将印：朱砂残破印框 */
-.sigil-stamp .ss-box{
-  background:url('assets/ui/新祥纹/decor_seal.png?v=ui5') center/100% 100% no-repeat,rgba(10,7,6,.4)!important;
-  border:0!important;box-shadow:0 16px 44px rgba(0,0,0,.6)!important}
-
-/* 8 奖励格 / 星级（如已用图则统一） */
-.level-card .stars{color:var(--gold-hi)!important}
-/* ================= UI 新祥纹 v5 end ================= */
-
-/* --- v5 精修 A：主城入口图标放大 + 统一暗角 --- */
-#homeScreen .home-tiles button .tile-ico{
-  width:40px!important;height:40px!important;border-radius:10px!important;
-  overflow:hidden!important;position:relative!important;
-  border:0!important;box-shadow:none!important;
-  background-color:#0f1714!important}
-#homeScreen .home-tiles button[data-go] .tile-ico{
-  background-color:#0f1714!important;background-blend-mode:normal!important}
-#homeScreen .home-tiles button[data-go] .tile-ico::after{
-  content:""!important;position:absolute!important;inset:0!important;
-  border-radius:10px!important;pointer-events:none!important;
-  background:radial-gradient(circle at 50% 44%,rgba(0,0,0,0) 40%,rgba(7,13,11,.46) 100%)!important;
-  box-shadow:inset 0 0 0 1px rgba(195,164,104,.22),inset 0 0 10px rgba(0,0,0,.5)!important}
-#homeScreen .home-tiles button[data-go] .tile-ico{background-size:92%!important}
-/* 主按钮改九宫格拉伸，小尺寸下铜框云头不变形 */
-.start,.menu-primary{
-  background:none!important;background-color:transparent!important;
-  border:11px solid transparent!important;
-  border-image:url('assets/ui/新祥纹/btn_primary.png?v=ui5') 46 / 11px / 0 stretch!important;
-  color:#f6efdc!important}
-/* --- v5 精修 B：主按钮回到整图铜牌，略加高 --- */
-.start,.menu-primary{
-  border:0!important;border-image:none!important;border-radius:2px!important;
-  background:url('assets/ui/新祥纹/btn_primary.png?v=ui5') center/100% 100% no-repeat!important;
-  min-height:52px!important;padding:0 26px!important;
+  border:0!important;border-radius:2px!important;min-height:52px!important;
   color:#f7f0dc!important;font-weight:600!important;letter-spacing:3px!important;
   text-shadow:0 1px 4px rgba(0,0,0,.9)!important}
-/* --- v5 精修 C：章节横幅加卷轴上下缘，保留插画 --- */
-.campaign-hero,#setup .campaign-hero{
-  border:9px solid transparent!important;border-left:0!important;border-right:0!important;
-  border-image:url('assets/ui/新祥纹/panel_banner.png?v=ui5') 34 46 34 46 / 9px 0 / 0 stretch!important;
-  border-radius:2px!important;
-  box-shadow:0 12px 30px rgba(0,0,0,.55)!important}
-/* 面板厚度微调，减轻内容挤压 */
-.panel,.overlay-box,.bmenu-box,.detail-box,.tower-info,.season-task{
-  border-width:11px!important;
-  border-image-width:11px!important}
-/* 弹窗/面板标题带云纹饰件 */
-.overlay-box h2,.overlay-box .ob-title,.panel h2{
-  position:relative!important;padding-bottom:8px!important}
-.overlay-box h2::after,.overlay-box .ob-title::after,.panel h2::after{
-  content:""!important;display:block!important;margin:6px auto 0!important;
-  width:min(180px,62%)!important;height:16px!important;
+
+/* C 分隔条（只换图，不改高度） */
+.section-head::after{
+  background:url('assets/ui/新祥纹/decor_divider.png?v=ui5') center/100% 100% no-repeat!important}
+
+/* D 弹窗标题云纹（绝对定位，不参与布局） */
+.overlay-box h2{position:relative!important}
+.overlay-box h2::after{
+  content:""!important;position:absolute!important;left:50%!important;bottom:-3px!important;
+  transform:translateX(-50%)!important;width:110px!important;height:11px!important;
   background:url('assets/ui/新祥纹/decor_title.png?v=ui5') center/contain no-repeat!important;
-  opacity:.88!important;pointer-events:none!important}
-/* 战斗卡细铜线框：统一卡面外轮廓 */
-#battle .card{
-  border:7px solid transparent!important;
-  border-image:url('assets/ui/新祥纹/panel_card.png?v=ui5') 58 / 7px / 0 round!important;
-  background-color:rgba(10,16,14,.55)!important}
-/* --- v5 精修 D：横幅撤框，只保留下缘云头线 --- */
-.campaign-hero,#setup .campaign-hero{
-  border:0!important;border-image:none!important;
-  border-bottom:2px solid rgba(150,120,68,.75)!important;
-  box-shadow:none!important}
-/* 面板厚度回落，留出内容空间 */
-.panel,.overlay-box,.bmenu-box,.detail-box,.tower-info,.season-task{
-  border-width:9px!important;border-image-width:9px!important}
-/* --- v5 精修 E：面板纹样收窄；战斗卡恢复原样（避免小卡被啃） --- */
-.panel,.overlay-box,.bmenu-box,.detail-box,.tower-info,.season-task{
-  border-width:6px!important;border-image-width:6px!important}
-#battle .card{border:0!important;border-image:none!important}
-/* --- v5 精修 F：主城入口统一为圆章（有图出图，无图留字） --- */
-#homeScreen .home-tiles button .tile-ico{
-  width:42px!important;height:42px!important;border-radius:50%!important;
-  background-color:#141e1b!important;
-  box-shadow:inset 0 0 0 1px rgba(195,164,104,.34),inset 0 0 14px rgba(0,0,0,.62),0 3px 10px rgba(0,0,0,.45)!important}
-#homeScreen .home-tiles button[data-go] .tile-ico{background-size:100%!important}
-#homeScreen .home-tiles button[data-go] .tile-ico::after{
-  border-radius:50%!important;
-  background:radial-gradient(circle at 50% 44%,rgba(0,0,0,0) 46%,rgba(7,13,11,.42) 100%)!important;
-  box-shadow:inset 0 0 0 1px rgba(195,164,104,.18)!important}
-#homeScreen .home-tiles button .tile-ico::before{
-  font-size:17px!important;color:#d9c08a!important;opacity:1!important}
-/* --- v5 精修 G：圆章统一亮度与图形占比 --- */
-#homeScreen .home-tiles button[data-go] .tile-ico{
-  background-size:88%!important;
-  filter:brightness(.9) saturate(.82) contrast(.96)!important}
-/* --- v5 精修 H：圆章亮度回调，保证图形可辨 --- */
-#homeScreen .home-tiles button[data-go] .tile-ico{
-  filter:brightness(1.02) saturate(.92) contrast(1)!important}
+  opacity:.7!important;pointer-events:none!important}
+
+/* E 宿将印印面 */
+.sigil-stamp .ss-box{
+  background:url('assets/ui/新祥纹/decor_seal.png?v=ui5') center/100% 100% no-repeat,rgba(10,7,6,.4)!important;
+  border:0!important}
+/* 4b) 副本卡按钮列改为 flex 列，强制每组占满一行 */
+.dc-btns{display:flex!important;flex-direction:column!important;gap:5px!important}
+.dc-pair{display:flex!important;flex-direction:row!important;width:100%!important;gap:5px!important}
+.dc-pair>button:first-child{flex:1 1 auto!important;min-width:0!important}
+.dc-pair>button:last-child{flex:0 0 34px!important;width:34px!important;padding:0!important}
+
+/* ==== 缺陷修复 批次3（2026-12-02） ==== */
+/* 5) 编队页武将池落在视口外且容器不可滚动 —— 战斗链路被卡死 */
+.game-main{overflow-y:auto!important;overflow-x:hidden!important}
+/* 6) 商城商品卡无外框，与底纹糊在一起 */
+.shop-item{
+  border:1px solid rgba(195,164,104,.24)!important;border-radius:9px!important;
+  box-shadow:0 6px 16px rgba(0,0,0,.35)!important}
+/* 7) .start 小按钮不再拉大图（560x175 压到 366x44 会糊成暗带） */
+.start{
+  background:linear-gradient(180deg,rgba(31,41,37,.94),rgba(12,18,16,.96))!important;
+  border:1px solid rgba(195,164,104,.45)!important;border-radius:6px!important;
+  color:#e9dec2!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 4px 12px rgba(0,0,0,.4)!important;
+  text-shadow:none!important}
+.start:disabled,.start[disabled]{opacity:.5!important;color:#9a9384!important}
+/* 5b) 编队页 #setup 是 flex 容器，子项被排到 676px 但容器只有 452px 且不滚动 */
+#setup{overflow-y:auto!important;overflow-x:hidden!important;min-height:0!important}
+/* ==== 缺陷修复 批次4 ==== */
+/* 8) 敌方出现第 6 张卡（召唤物）时没跟随 6 列布局，溢出被裁 */
+#enemyRow:has(.card:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))!important}
+#enemyRow:has(.card:nth-child(6)) .card{min-height:86px!important}
+#enemyRow:has(.card:nth-child(6)) .card .ph{height:52px!important}
+#playerRow:has(.card:nth-child(7)),#enemyRow:has(.card:nth-child(7)){grid-template-columns:repeat(7,minmax(0,1fr))!important}
+#playerRow:has(.card:nth-child(7)) .card,#enemyRow:has(.card:nth-child(7)) .card{min-height:74px!important}
+#playerRow,#enemyRow{grid-auto-rows:auto!important;align-content:start!important}
+/* 3b) 顶栏下压仍不够，页面 kicker 仍被切 */
+.screen-page{padding-top:14px!important}
+/* ==== 缺陷修复 批次5 ==== */
+/* 9) 结算/弹窗主按钮走 #next,#again 的 ID 强覆盖（金色高饱和，与全站墨青风冲突）
+      改为哑光古铜底+米金字，保留主次但压低亮度 */
+#next,#again{background:linear-gradient(180deg,#8d7444,#5a4728)!important;color:#f4e8c8!important;
+  border:1px solid rgba(227,194,125,.55)!important;box-shadow:0 6px 16px rgba(0,0,0,.42)!important;
+  text-shadow:0 1px 0 rgba(0,0,0,.5)!important}
+#next:hover,#again:hover{background:linear-gradient(180deg,#9c8350,#6b5530)!important}
+/* ==== 全面优化 批次6 ==== */
+/* 10) 战斗状态标签字符串太长，直接铺在立绘上 → 右上角小徽章（首字 + 角标，悬停看全名） */
+#battle .card .status-row{top:2px!important;left:auto!important;right:2px!important;bottom:auto!important;
+  gap:2px!important;flex-wrap:nowrap!important;justify-content:flex-end!important;max-width:calc(100% - 4px)!important}
+#battle .card .status-row .st{width:11px!important;height:11px!important;min-width:11px!important;padding:0!important;
+  border-radius:3px!important;font-size:7px!important;line-height:1!important;display:flex!important;
+  align-items:center!important;justify-content:center!important;overflow:hidden!important;
+  background:rgba(6,9,12,.8)!important;border:1px solid rgba(195,164,104,.42)!important;color:#ddd0ab!important}
+#battle .card .status-row .dot{border-color:rgba(194,90,77,.55)!important;color:#f2a89a!important;background:rgba(40,10,8,.82)!important}
+/* 11) 卡内血条 3.5px 几乎看不见 → 抬到 6px，并让数字位不压条 */
+#battle .card .bar{height:6px!important;bottom:18px!important;border-radius:3px!important}
+#battle .card .hp{z-index:4!important}
+/* 12) 技能同心圆环满屏叠放盖住卡片 → 压到立绘下层、降不透明、缩小半径 */
+#battle .card .fxlayer{z-index:1!important;opacity:.62!important}
+#battle .card .ph{position:absolute!important;z-index:2!important}
+#battle .card .nm{z-index:5!important}
+#battle .card .bar{z-index:4!important}
+@keyframes fxRing{from{opacity:.45;transform:scale(.45)}to{opacity:0;transform:scale(1.08)}}
+/* 13) 顶部势力血条 6px 太薄 */
+.th-bar{height:9px!important;border-radius:4px!important}
+/* ==== 全面优化 批次7 ==== */
+/* 14) 伤害飘字 16.5px / 暴击 20px 在 56px 卡宽上过大，遮住立绘 */
+#battle .card .float{font-size:10.5px!important;top:36%!important;animation-duration:.7s!important;
+  text-shadow:0 1px 2px #000,0 0 3px rgba(0,0,0,.9)!important;letter-spacing:0}
+#battle .card .float.crit{font-size:12.5px!important}
+@keyframes rise{from{opacity:.95;transform:translateX(-50%) translateY(2px)}
+  to{opacity:0;transform:translateX(-50%) translateY(-22px)}}
+/* ==== 全面优化 批次8 ==== */
+/* 15) 主城余下 6 个入口补齐图标（原为汉字圆章） */
+#homeScreen .home-tiles button[data-go="worldboss"] .tile-ico{background:url('assets/ui/新祥纹/icon_worldboss.png?v=ui15') center/86% no-repeat!important}
+#homeScreen .home-tiles button[data-go="expedition"] .tile-ico{background:url('assets/ui/新祥纹/icon_expedition.png?v=ui15') center/86% no-repeat!important}
+#homeScreen .home-tiles button[data-go="survival"] .tile-ico{background:url('assets/ui/新祥纹/icon_survival.png?v=ui15') center/86% no-repeat!important}
+#homeScreen .home-tiles button[data-go="achieve"] .tile-ico{background:url('assets/ui/新祥纹/icon_achieve.png?v=ui15') center/86% no-repeat!important}
+#homeScreen .home-tiles button[data-go="bag"] .tile-ico{background:url('assets/ui/新祥纹/icon_bag.png?v=ui15') center/86% no-repeat!important}
+#homeScreen .home-tiles button[data-go="story"] .tile-ico{background:url('assets/ui/新祥纹/icon_story.png?v=ui15') center/86% no-repeat!important}
+#homeScreen .home-tiles button[data-go="worldboss"] .tile-ico::before,
+#homeScreen .home-tiles button[data-go="expedition"] .tile-ico::before,
+#homeScreen .home-tiles button[data-go="survival"] .tile-ico::before,
+#homeScreen .home-tiles button[data-go="achieve"] .tile-ico::before,
+#homeScreen .home-tiles button[data-go="bag"] .tile-ico::before,
+#homeScreen .home-tiles button[data-go="story"] .tile-ico::before{content:none!important}
+/* ==== 全面优化 批次9 ==== */
+/* 16) 全部 20 个入口统一换「单色剪影简化版」图标：原精细线描缩到 42px 必然糊 */
+#homeScreen .home-tiles button[data-go="campaign"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_campaign.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="recruit"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_recruit.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="shop"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_shop.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="tower"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_tower.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="dungeon"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_dungeon.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="secret"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_secret.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="ancient"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_ancient.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="trial"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_trial.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="worldboss"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_worldboss.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="expedition"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_expedition.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="survival"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_survival.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="achieve"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_achieve.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="season"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_season.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="roster"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_roster.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="growth"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_growth.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="codex"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_codex.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="bag"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_bag.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="quest"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_quest.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="story"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_story.png?v=ui16') center/84% no-repeat!important}
+#homeScreen .home-tiles button[data-go="travel"] .tile-ico{background:url('assets/ui/新祥纹/icon_flat_travel.png?v=ui16') center/84% no-repeat!important}
+/* 17) 召唤物（骷髅兵）立绘铺满卡框且不裁头 */
+#battle .card.minion .ph{background-size:contain!important;background-position:center 12%!important}
+#battle .card.minion .nm{font-size:9px!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+/* ==== 全面优化 批次10 ==== */
+/* 18) 6 将同时放技时同心圆环仍偏亮、且在卡内向外扩 → 再压一档：环变细、内收、0.3s 消失 */
+.fxlayer.cast-ring::before{border-color:rgba(227,194,125,.40)!important;border-width:1px!important;inset:11px!important}
+.fxlayer.heal-ring::before{border-color:rgba(120,220,170,.34)!important;border-width:1px!important;inset:13px!important}
+@keyframes fxRing{from{opacity:.34;transform:scale(.42)}to{opacity:0;transform:scale(.92)}}
+.fxlayer.burn::before{background:radial-gradient(circle at 50% 82%,rgba(255,120,60,.32),transparent 62%)!important}

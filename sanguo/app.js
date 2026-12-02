@@ -5709,13 +5709,15 @@ function renderBattleUnits(units) {
   renderTeamStats();
 }
 
+const MINION_ART = 'assets/ui/新祥纹/minion_skull.png?v=ui16';
 function makeCard(u, side) {
   const el = document.createElement('div');
-  el.className = 'card' + ((u.name || '').includes('召唤物') ? ' minion' : '');
+  const isMinion = (u.name || '').includes('召唤物');
+  el.className = 'card' + (isMinion ? ' minion' : '');
   el.dataset.side = side;
   el.dataset.name = u.name;
   el.dataset.max = u.max_hp || 1;
-  el.innerHTML = `<div class="ph" style="background-image:url('${pthumb(u.name)}')"></div>
+  el.innerHTML = `<div class="ph" style="background-image:url('${isMinion ? MINION_ART : pthumb(u.name)}')"></div>
     <div class="nm">${esc(u.name)}</div>
     <div class="rl">${u.level && u.level > 1 ? 'Lv' + u.level + ' · ' : ''}${esc(u.role || '')}</div>
     <div class="bar"><i></i></div>
@@ -6149,9 +6151,9 @@ async function animateEvents(events) {
 function updateStatusRow(el, u) {
   let box = el.querySelector('.status-row');
   if (!box) { box = document.createElement('div'); box.className = 'status-row'; el.appendChild(box); }
-  const st = Object.keys(u.status || {}).map(k => `<span class="st">${esc(k)}</span>`);
-  const dt = Object.entries(u.dots || {}).map(([k, v]) => `<span class="st dot">${esc(k)}${v > 1 ? v : ''}</span>`);
-  box.innerHTML = st.concat(dt).slice(0, 5).join('');
+  const st = Object.keys(u.status || {}).map(k => `<span class="st" title="${esc(k)}">${esc(k.slice(0, 1))}</span>`);
+  const dt = Object.entries(u.dots || {}).map(([k, v]) => `<span class="st dot" title="${esc(k)}">${esc(k.slice(0, 1))}${v > 1 ? v : ''}</span>`);
+  box.innerHTML = st.concat(dt).slice(0, 4).join('');
 }
 function updateTeamHud(units) {
   if (!units) return;
