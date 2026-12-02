@@ -2546,7 +2546,7 @@ function sweepTarget() {
   return null;
 }
 function sweepCap(mode) {
-  return mode === 'tower' ? 10 : mode === 'ancient' ? 20 : mode === 'secret' ? 10 : 50;
+  return mode === 'tower' ? 1 : mode === 'ancient' ? 20 : mode === 'secret' ? 10 : 50;
 }
 function sweepCost(t) {
   if (!t) return 0;
@@ -2593,7 +2593,7 @@ function sweepEligible(t) {
 function sweepTitle(t) {
   if (t.mode === 'level') return `一键扫荡 · 第 ${t.lv.id} 关 ${t.lv.name}`;
   if (t.mode === 'dungeon') return `扫荡副本 · ${t.d.cat} · ${t.d.difficulty}`;
-  if (t.mode === 'tower') return `扫荡将星塔 · 第 ${t.floor} 层起`;
+  if (t.mode === 'tower') return `扫荡将星塔 · 第 ${t.floor} 层`;
   if (t.mode === 'ancient') return `扫荡上古 · ${t.d.beast} 第 ${t.d.stage} 阶段`;
   if (t.mode === 'secret') return `扫荡秘境 · 第 ${t.floor} 层起`;
   return '一键扫荡';
@@ -2613,10 +2613,9 @@ function sweepInfo(t, max) {
       <span class="sweep-note">直接结算材料，不进入战斗；每次扫荡计入副本次数。</span>`;
   }
   if (t.mode === 'tower') {
-    return `从第 <b>${t.floor}</b> 层起自动推进，每层自动选择增益后结算。<br>
-      本次可扫荡 <b>${max}</b> 层 · 当前奖励第 <b>${t.data.tier || Math.floor((t.floor - 1) / 10) + 1}</b> 阶<br>
-      本层：${esc(fmtRewards(t.data.reward || {}))}<br>
-      <span class="sweep-note">无体力消耗；一次最多扫 10 层。每 10 层奖励升阶，每 100 层开启新奖励。</span>`;
+    return `扫荡当前第 <b>${t.floor}</b> 层，自动选择增益并结算，<b>只推进 1 层</b>。<br>
+      当前奖励第 <b>${t.data.tier || Math.floor((t.floor - 1) / 10) + 1}</b> 阶 · 本层：${esc(fmtRewards(t.data.reward || {}))}<br>
+      <span class="sweep-note">无体力消耗；每 10 层奖励升阶，每 100 层开启新奖励。</span>`;
   }
   if (t.mode === 'ancient') {
     return `首次通关后可扫荡，直接结算奖励。<br>本次可扫荡 <b>${max}</b> ${u}<br>
