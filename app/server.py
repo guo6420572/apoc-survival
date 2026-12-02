@@ -807,11 +807,26 @@ def _tower_floor(floor):
         target = int(target / 1.05)                # 预留 BOSS 替补的强度
     desired = target / max(1.0, POWER_CFG_MULT(cfg) * (1 + 0.03 * floor))
     pool = TOWER_POOLS[n]
-    idx = bisect.bisect_left(pool, (desired,))
-    idx = max(0, min(len(pool) - 1, idx))
-    if idx > 0 and abs(pool[idx - 1][0] - desired) <= abs(pool[idx][0] - desired):
-        idx -= 1
-    enemies = list(pool[idx][1])
+    # 在目标战力 ±3% 内轮换，避免相邻层反复同一阵容；仍然保持难度平滑
+    lo = bisect.bisect_left(pool, (desired * 0.97,))
+    hi = bisect.bisect_right(pool, (desired * 1.03,))
+    if hi <= lo:
+        idx = bisect.bisect_left(pool, (desired,))
+        idx = max(0, min(len(pool) - 1, idx))
+        enemies = list(pool[idx][1])
+    else:
+        span = hi - lo
+        start = lo + (floor * 37 + n * 11) % span
+        prev = TOWER_CACHE.get(floor - 1) if floor > 1 else None
+        prev_names = prev.get('enemies') if prev else None
+        enemies = None
+        for k in range(span):
+            cand = list(pool[lo + ((start - lo + k) % span)][1])
+            if prev_names is None or cand != prev_names:
+                enemies = cand
+                break
+        if enemies is None:
+            enemies = list(pool[start][1])
     if floor % 5 == 0:
         boss = TOWER_BOSSES[(floor // 5 - 1) % len(TOWER_BOSSES)]
         if boss not in enemies:
