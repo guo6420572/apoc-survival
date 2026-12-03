@@ -71,6 +71,10 @@ ARTIFACT_EFFECTS = {
              'desc': '古锭刀：造成伤害时吸取兵力'},
     '鹤氅': {'rarity': '精良', 'stats': {'strategy_dmg': 0.06, 'dr': 0.03}, 'special': 'regen',
            'desc': '仙风鹤氅：每回合回复兵力'},
+    '试炼虎符': {'rarity': '传奇', 'stats': {'atk': 0.05, 'crit': 0.05}, 'special': 'rage',
+              'desc': '试炼专属：调兵虎符，攻击与暴击提升，每回合回怒'},
+    '秘境玄珠': {'rarity': '传奇', 'stats': {'strategy_dmg': 0.08, 'dr': 0.03}, 'special': 'strat_ramp',
+              'desc': '秘境专属：玄珠蕴策，策略伤害逐回合提升'},
 }
 
 

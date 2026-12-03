@@ -16,19 +16,45 @@ const BOSS_LINE = {
   黄忠: '老将出马，一刀定汉中。', 邓艾: '阴平小道，可通成都。',
 };
 const STORY_REWARD = { '铜钱': 1200, '招贤令': 1 };
+/* 剧情首阅奖励：按章递增；每 10 章额外给一次大奖励 */
+function storyRewardFor(id) {
+  const ch = Math.max(1, Math.ceil(Number(id) / 10));
+  const rw = { '铜钱': 2000 + 800 * ch, '招贤令': 1 + Math.floor(ch / 10) };
+  if (ch % 10 === 0) {
+    rw['神兵'] = 1;
+    rw['神器碎片'] = 5;
+    rw['招贤令'] += 2;
+  }
+  return rw;
+}
+function storyChoiceOptions(id) {
+  const ch = Math.max(1, Math.ceil(Number(id) / 10));
+  return [
+    { id: 'arms', name: '整军经武', desc: '兵书与将魂', reward: { '兵书': 20 + 4 * ch, '将魂': 20 + 8 * ch } },
+    { id: 'talent', name: '广纳贤才', desc: '招贤令与铜钱', reward: { '招贤令': 1 + Math.floor(ch / 15), '铜钱': 3000 + 500 * ch } },
+  ];
+}
 const TUTORIAL_STEPS = [
   { title: '主城', text: '这里是你的主城。上方是资源与体力，下方是征战、招募、商城等入口。先点「征战」开始主线。' },
   { title: '征战', text: '选择关卡后进入编队。每章第 1/5/10 关为固定阵容，第 10 关必有 BOSS；通关解锁下一关。' },
-  { title: '编队', text: '常规上阵 5 人，上古副本 8 人。每名武将有星力（普通1-3、精良2-5、传奇3-6、绝世4-8），队伍星力上限初始 10，将星塔每 10 层 +1，最高 39；前排先承伤，后排输出。' },
+  { title: '编队', text: '常规上阵 5 人，上古副本 8 人。编队页可保存 5 套队伍预设，点击队名切换、双击改名；每个玩法会记住上次用的队伍。每名武将有星力（普通1-3、精良2-5、传奇3-6、绝世4-8），队伍星力上限初始 10，将星塔每 10 层 +1，最高 39；前排先承伤，后排输出。' },
   { title: '战斗', text: '战斗自动进行，可切手动、暂停、加速或跳过。中间是日志，两侧是双方每名武将的输出/承伤/治疗。' },
   { title: '养成与装备', text: '突破 5 段解锁技能栏，觉醒 6 星解锁战法栏；技能书来自战斗，战法书来自分解武将，神器用碎片合成。' },
-  { title: '任务与奇遇', text: '「任务」领主线/日常奖励；「游历」消耗体力触发奇遇；「剧情」可回看已解锁章节的故事。' },
+  { title: '任务与奇遇', text: '「任务」领主线/日常奖励；「游历」每日 10 次、每次 10 体力触发奇遇；「剧情」首阅按章给奖，读完后还要做一次章节抉择。' },
   { title: '羁绊与助阵', text: '编队页会显示当前已触发的羁绊；主力满员后，点左侧武将会进入「助阵」。助阵不参战，但计入羁绊。悬停/点击羁绊可看条件与效果。' },
-  { title: '试炼与世界首领', text: '主城「试炼」每日/每周轮换，按条件组队；「世界首领」每日按伤害领档位奖励，战败也计入伤害。' },
+  { title: '试炼与世界首领', text: '主城「试炼」每日/每周轮换，按条件组队；每日三场共享一条战场规则，周常首领带专属机制。「世界首领」每日按伤害领档位奖励，战败也计入伤害。' },
   { title: '内政与好感', text: '「内政」派出武将执行数小时任务，离线也计时；武将详情可查看好感、赠礼并开启个人传。' },
   { title: '赛季与功勋', text: '「功勋」里有成就/收集/塔里程碑/称号；「赛季」每周目标与积分奖励可持续领取。' },
-  { title: '秘境与无尽', text: '「秘境」是十层分支地图，事件/招募/遗物可选；「无尽」每波三选一强化，挑战历史最高波次。' },
+  { title: '秘境与无尽', text: '「秘境」是十层分支地图，遭遇/精英/凶险/事件/招募/遗物可选；「无尽」每波三选一强化，挑战历史最高波次。' },
 ];
+function scaleReward(rw, mult) {
+  const out = {};
+  for (const k in (rw || {})) {
+    const v = rw[k];
+    out[k] = (typeof v === 'number') ? Math.max(1, Math.round(v * mult)) : v;
+  }
+  return out;
+}
 const MAIN_QUESTS = [
   { id: 'm1', title: '初出茅庐', desc: '通关第 1 章', reward: { '铜钱': 5000, '招贤令': 2 }, done: () => (S.progress.unlocked || 1) > 10 },
   { id: 'm2', title: '桃园结义', desc: '拥有 10 名武将', reward: { '招贤令': 5 }, done: () => S.owned.length >= 10 },
@@ -47,7 +73,7 @@ const MAIN_QUESTS = [
   { id: 'm15', title: '星落五丈原', desc: '通关第七卷（700 关）', reward: { '招贤令': 20, '金符': 8 }, done: () => !!((S.progress.stars || {})[700]) },
   { id: 'm16', title: '百将归心', desc: '拥有 100 名武将', reward: { '招贤令': 20 }, done: () => S.owned.length >= 100 },
   { id: 'm17', title: '登峰造极', desc: '将星塔达到第 50 层', reward: { '塔币': 3000, '招贤令': 5 }, done: () => (S.tower.best || 1) >= 50 },
-];
+].map(q => ({ ...q, reward: scaleReward(q.reward, 2.4) }));
 const DAILY_TASKS = [
   { id: 'd_battle', title: '沙场点兵', desc: '完成 3 场战斗', key: 'battle', need: 3, reward: { '铜钱': 8000 } },
   { id: 'd_win', title: '连战连捷', desc: '取得 3 场胜利', key: 'win', need: 3, reward: { '招贤令': 2 } },
@@ -55,7 +81,7 @@ const DAILY_TASKS = [
   { id: 'd_upgrade', title: '精益求精', desc: '强化 3 次', key: 'upgrade', need: 3, reward: { '将魂': 60 } },
   { id: 'd_tower', title: '登塔试炼', desc: '挑战将星塔 1 次', key: 'tower', need: 1, reward: { '塔币': 300 } },
   { id: 'd_encounter', title: '江湖奇遇', desc: '触发 1 次奇遇', key: 'encounter', need: 1, reward: { '神器碎片': 2 } },
-];
+].map(q => ({ ...q, reward: scaleReward(q.reward, 2.2) }));
 const ENCOUNTERS = [
   { title: '山中隐士', text: '山道尽头，一位白发老者正在煮茶。他抬眼看你，说你的军阵杀气太重。', choices: [
     { label: '请教兵法', text: '老者以竹枝在地上画阵，你受益匪浅。', effect: { '兵书': 20, '铜钱': 3000 } },
@@ -476,7 +502,8 @@ function loadMeta() {
   try { ch = JSON.parse(localStorage.getItem('sg_chapters') || '{}'); } catch (e) { /* ignore */ }
   let rel = {};
   try { rel = JSON.parse(localStorage.getItem('sg_relics') || '{}'); } catch (e) { /* ignore */ }
-  S.story = Object.assign({ seen: [], tutorialDone: false }, st);
+  S.story = Object.assign({ seen: [], tutorialDone: false, choices: {} }, st);
+  S.story.choices = S.story.choices || {};
   S.tasks = Object.assign({ date: '', counters: {}, dailyClaimed: [], mainClaimed: [] }, tk);
   S.chapters = Object.assign({ cleared: {}, stats: {}, quests: {}, pending: {} }, ch);
   S.chapters.cleared = S.chapters.cleared || {};
@@ -498,7 +525,7 @@ function saveMeta() {
   localStorage.setItem('sg_relics', JSON.stringify(S.relics || {}));
 }
 function resetMeta() {
-  S.story = { seen: [], tutorialDone: false };
+  S.story = { seen: [], tutorialDone: false, choices: {} };
   S.tasks = { date: todayStr(), counters: {}, dailyClaimed: [], mainClaimed: [] };
   S.chapters = { cleared: {}, stats: {}, quests: {}, pending: {} };
   S.relics = {};
@@ -517,6 +544,10 @@ function grantItems(obj) {
   for (const [k, v] of Object.entries(obj || {})) {
     if (k === 'randomSkillBook' || k === 'randomTactic') continue;
     if (k === 'stamina') { S.stamina.value = Math.min(staminaCap(), Math.max(0, (S.stamina.value || 0) + v)); saveStamina(); renderStamina(); continue; }
+    if (typeof ARTIFACTS !== 'undefined' && ARTIFACTS[k] && (S.inventory[k] || 0) > 0) {
+      S.inventory['神器碎片'] = (S.inventory['神器碎片'] || 0) + 10;
+      continue;
+    }
     S.inventory[k] = Math.max(0, (S.inventory[k] || 0) + v);
   }
   if (obj && obj.randomSkillBook) {
@@ -585,13 +616,13 @@ function openStory(id) {
   const st = chapterStory(lv);
   const first = !(S.story.seen || []).includes(id);
   if (first) {
-    S.story.seen.push(id); saveMeta(); grantItems(STORY_REWARD);
+    S.story.seen.push(id); saveMeta(); grantItems(storyRewardFor(id));
     renderStoryScreen();
   }
   $('#storyTitle').textContent = st.title;
   $('#storyBody').innerHTML = st.text.split('\n').map(p => p ? `<p>${esc(p)}</p>` : '').join('') +
     st.lines.map(([who, line]) => `<div class="story-line"><b>${esc(who)}</b><span>「${esc(line)}」</span></div>`).join('') +
-    (first ? `<div class="story-gain">首次阅读奖励：${esc(fmtRewards(STORY_REWARD))}</div>` : '');
+    (first ? `<div class="story-gain">首次阅读奖励：${esc(fmtRewards(storyRewardFor(id)))}</div>` : '');
   $('#storyModal').hidden = false;
 }
 /* ---------------- 剧情演出 ---------------- */
@@ -706,7 +737,7 @@ function openStoryCinema(id, onFinish) {
   if (first) {
     S.story.seen.push(id);
     saveMeta();
-    grantItems(STORY_REWARD);
+    grantItems(storyRewardFor(id));
     renderStoryScreen();
   }
   const c = buildStoryCinema(lv);
@@ -808,6 +839,36 @@ function cinemaToggleAuto() {
     clearTimeout(c.autoTimer);
   }
 }
+function showStoryChoice(id, onDone) {
+  const lv = (S.levels || []).find(l => l.id === id) || {};
+  const opts = storyChoiceOptions(id);
+  S.story = S.story || { seen: [], tutorialDone: false, choices: {} };
+  S.story.choices = S.story.choices || {};
+  const wrap = document.createElement('div');
+  wrap.className = 'overlay story-choice';
+  wrap.innerHTML = `<div class="overlay-box sc-box">
+    <h2>章节抉择</h2>
+    <div class="sc-title">${esc(lv.volume_name || '')} · ${esc(lv.chapter_name || '第 ' + Math.ceil(id / 10) + ' 章')}</div>
+    <p class="sc-note">剧情已阅。选择接下来的方略，立即获得对应补给；选择会记入史册。</p>
+    <div class="sc-opts">${opts.map(o => `<button class="sc-opt" data-sc="${o.id}">
+      <b>${esc(o.name)}</b><span>${esc(o.desc)}</span><em>${esc(fmtRewards(o.reward))}</em></button>`).join('')}</div>
+  </div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelectorAll('[data-sc]').forEach(b => {
+    b.onclick = () => {
+      const opt = opts.find(x => x.id === b.dataset.sc);
+      if (!opt) return;
+      S.story.choices = S.story.choices || {};
+      S.story.choices[id] = opt.id;
+      saveMeta();
+      grantItems(opt.reward);
+      renderWallet();
+      wrap.remove();
+      flash(`抉择「${opt.name}」：${fmtRewards(opt.reward)}`);
+      if (typeof onDone === 'function') { try { onDone(); } catch (e) { /* ignore */ } }
+    };
+  });
+}
 function cinemaFinish(skipped) {
   const c = S.cinema;
   if (!c) return;
@@ -815,8 +876,16 @@ function cinemaFinish(skipped) {
   clearTimeout(c.autoTimer);
   S.cinema = null;
   $('#storyCinema').hidden = true;
-  if (c.first) flash(`首次阅读奖励：${fmtRewards(STORY_REWARD)}`);
   renderStoryScreen();
+  if (c.first) {
+    flash(`首次阅读奖励：${fmtRewards(storyRewardFor(c.id))}`);
+    if (!S.story.choices || !S.story.choices[c.id]) {
+      showStoryChoice(c.id, () => {
+        if (typeof c.onFinish === 'function') { try { c.onFinish(); } catch (e) { /* ignore */ } }
+      });
+      return;
+    }
+  }
   if (typeof c.onFinish === 'function') {
     try { c.onFinish(); } catch (e) { /* ignore */ }
   }
@@ -994,7 +1063,13 @@ function chapterSweepResult(lv, times, team) {
 
 function travel() {
   if (!S.started) return;
+  if (typeof travelLeft === 'function' && travelLeft() <= 0) {
+    flash(`今日游历次数已用完（${TRAVEL_DAILY_CAP}/日），明日再来`);
+    return;
+  }
   if (!spendStamina(10)) return;
+  if (typeof useTravelAttempt === 'function') useTravelAttempt();
+  if (typeof renderHome === 'function') renderHome();
   openEncounter();
 }
 function initMetaUI() {

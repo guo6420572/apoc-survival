@@ -29,6 +29,8 @@ const ARTIFACTS = {
   '青釭剑': { rarity: '传奇', stats: { crit: 0.08 }, special: 'pen', desc: '削铁如泥：攻击附带穿透' },
   '古锭刀': { rarity: '精良', stats: { lifesteal: 0.06 }, special: 'drain', desc: '古锭刀：造成伤害时吸取兵力' },
   '鹤氅': { rarity: '精良', stats: { strategy_dmg: 0.06, dr: 0.03 }, special: 'regen', desc: '仙风鹤氅：每回合回复兵力' },
+  '试炼虎符': { rarity: '传奇', stats: { atk: 0.05, crit: 0.05 }, special: 'rage', desc: '试炼专属：调兵虎符，攻击与暴击提升，每回合回怒' },
+  '秘境玄珠': { rarity: '传奇', stats: { strategy_dmg: 0.08, dr: 0.03 }, special: 'strat_ramp', desc: '秘境专属：玄珠蕴策，策略伤害逐回合提升' },
 };
 const STAT_NAMES = { atk: '攻击', crit: '暴击率', crit_dmg: '暴伤', dr: '减伤', hp: '兵力', strategy_dmg: '策略伤害',
   heal: '治疗', speed: '速度', effect_hit: '效果命中', lifesteal: '吸血', dodge: '闪避', pen: '穿透' };
@@ -212,10 +214,12 @@ const S = {
   ancientRun: null, ancientPhase: 1, affinity: {}, personalData: null, personalName: null, eggClicks: {},
   owned: [], gacha: { normal: { legend: 0, myth: 0, total: 0 }, limited: { legend: 0, myth: 0, total: 0 }, faction: { legend: 0, myth: 0, total: 0 }, newbie: { legend: 0, myth: 0, total: 0 }, event: { legend: 0, myth: 0, total: 0 } }, gachaFaction: '魏',
   tower: { floor: 1, best: 1 }, towerFloors: [], towerBuff: null, towerData: null, towerBuffData: null, shopStock: {},
-  support: [], bondDefs: [], bondTipPin: null,
+  support: [], bondDefs: [], bondTipPin: null, teams: null, teamModes: {},
   trials: null, trialData: null, trialState: { date: '', week: '', done: {} },
   worldBossData: null, worldBoss: { date: '', best: 0, bestPct: 0, claimed: [] },
-  dungeonDaily: { date: '', count: 0 },
+  dungeonDaily: { date: '', counts: {} },
+  travel: { date: '', count: 0 },
+  lanes: { date: '', used: 0, best: 0 }, lanesData: null,
   expedition: { slots: [null, null, null] }, expDraft: null,
   survival: { active: false, wave: 1, seed: 0, upgrades: [], pending: [], best: 0, milestones: [] }, survivalData: null,
   achieve: {
@@ -778,17 +782,57 @@ function loadWorldBossState() {
 function saveWorldBossState() { localStorage.setItem('sg_worldboss', JSON.stringify(S.worldBoss)); }
 const DUNGEON_DAILY_CAP = 20;
 function loadDungeonDaily() {
-  try { S.dungeonDaily = JSON.parse(localStorage.getItem('sg_dungeon_daily') || 'null') || { date: '', count: 0 }; }
-  catch (e) { S.dungeonDaily = { date: '', count: 0 }; }
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem('sg_dungeon_daily') || 'null'); } catch (e) { v = null; }
+  if (!v || typeof v !== 'object') v = {};
+  S.dungeonDaily = {
+    date: v.date || '',
+    counts: (v.counts && typeof v.counts === 'object') ? v.counts : {},
+  };
   syncDungeonDaily();
 }
 function saveDungeonDaily() { localStorage.setItem('sg_dungeon_daily', JSON.stringify(S.dungeonDaily)); }
 function syncDungeonDaily() {
   const t = (typeof todayStr === 'function') ? todayStr() : new Date().toISOString().slice(0, 10);
-  if (S.dungeonDaily.date !== t) { S.dungeonDaily.date = t; S.dungeonDaily.count = 0; saveDungeonDaily(); }
+  if (S.dungeonDaily.date !== t) { S.dungeonDaily.date = t; S.dungeonDaily.counts = {}; saveDungeonDaily(); }
 }
-function dungeonLeft() { syncDungeonDaily(); return Math.max(0, DUNGEON_DAILY_CAP - (S.dungeonDaily.count || 0)); }
-function useDungeonAttempt() { syncDungeonDaily(); if (dungeonLeft() <= 0) return false; S.dungeonDaily.count = (S.dungeonDaily.count || 0) + 1; saveDungeonDaily(); return true; }
+/* ---------------- 游历：每日 10 次 ---------------- */
+const TRAVEL_DAILY_CAP = 10;
+function loadTravel() {
+  try { S.travel = Object.assign({ date: '', count: 0 }, JSON.parse(localStorage.getItem('sg_travel') || '{}')); }
+  catch (e) { S.travel = { date: '', count: 0 }; }
+  syncTravel();
+}
+function saveTravel() { localStorage.setItem('sg_travel', JSON.stringify(S.travel)); }
+function syncTravel() {
+  const t = (typeof todayStr === 'function') ? todayStr() : new Date().toISOString().slice(0, 10);
+  if (S.travel.date !== t) { S.travel.date = t; S.travel.count = 0; saveTravel(); }
+}
+function travelLeft() { syncTravel(); return Math.max(0, TRAVEL_DAILY_CAP - (S.travel.count || 0)); }
+function useTravelAttempt() { syncTravel(); if (travelLeft() <= 0) return false; S.travel.count = (S.travel.count || 0) + 1; saveTravel(); return true; }
+/* ---------------- 三路会战：三套编队同时出征 ---------------- */
+const LANES_DAILY_CAP = 3;
+function loadLanes() {
+  try { S.lanes = Object.assign({ date: '', used: 0, best: 0 }, JSON.parse(localStorage.getItem('sg_lanes') || '{}')); }
+  catch (e) { S.lanes = { date: '', used: 0, best: 0 }; }
+  syncLanes();
+}
+function saveLanes() { localStorage.setItem('sg_lanes', JSON.stringify(S.lanes)); }
+function syncLanes() {
+  const t = (typeof todayStr === 'function') ? todayStr() : new Date().toISOString().slice(0, 10);
+  if (S.lanes.date !== t) { S.lanes = { date: t, used: 0, best: S.lanes.best || 0 }; S.lanesData = null; saveLanes(); }
+}
+function lanesLeft() { syncLanes(); return Math.max(0, LANES_DAILY_CAP - (S.lanes.used || 0)); }
+function dungeonUsed(id) { syncDungeonDaily(); return Math.max(0, Number((S.dungeonDaily.counts || {})[id]) || 0); }
+function dungeonLeft(id) { return Math.max(0, DUNGEON_DAILY_CAP - dungeonUsed(id)); }
+function useDungeonAttempt(id) {
+  syncDungeonDaily();
+  if (id == null || dungeonLeft(id) <= 0) return false;
+  S.dungeonDaily.counts = S.dungeonDaily.counts || {};
+  S.dungeonDaily.counts[id] = dungeonUsed(id) + 1;
+  saveDungeonDaily();
+  return true;
+}
 function syncWorldBoss() {
   const d = S.worldBossData;
   if (!d) return;
@@ -1076,6 +1120,92 @@ function saveFormation() {
   localStorage.setItem('sg_formation', JSON.stringify({
     a: S.a, b: S.b, support: S.support || [], levelId: S.levelId, mode: S.mode, config: S.config
   }));
+  saveTeamsActive();
+}
+/* ---------------- 多套编队预设（5 队） ---------------- */
+const TEAM_PRESET_COUNT = 5;
+let TEAMS_READY = false;
+function loadTeams() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem('sg_teams') || 'null'); } catch (e) { v = null; }
+  const presets = [];
+  for (let i = 0; i < TEAM_PRESET_COUNT; i++) {
+    const raw = v && Array.isArray(v.presets) ? v.presets[i] : null;
+    presets.push(raw ? {
+      name: String(raw.name || `第${i + 1}队`).slice(0, 8),
+      a: Array.isArray(raw.a) ? raw.a.slice(0, 8) : [],
+      support: Array.isArray(raw.support) ? raw.support.filter(Boolean).slice(0, 3) : [],
+    } : null);
+  }
+  let active = v && Number.isInteger(v.active) ? v.active : 0;
+  if (active < 0 || active >= TEAM_PRESET_COUNT) active = 0;
+  if (!presets[active]) presets[active] = { name: `第${active + 1}队`, a: S.a.slice(0, 8), support: (S.support || []).slice(0, 3) };
+  S.teams = { active, presets };
+  S.teamModes = (v && v.modes && typeof v.modes === 'object') ? v.modes : {};
+  applyPreset(active, false);
+  TEAMS_READY = true;
+  saveTeams();
+}
+function saveTeams() {
+  if (!S.teams) return;
+  localStorage.setItem('sg_teams', JSON.stringify({ active: S.teams.active, presets: S.teams.presets, modes: S.teamModes || {} }));
+}
+function saveTeamsActive() {
+  if (!S.teams || !S.teams.presets) return;
+  const p = S.teams.presets[S.teams.active];
+  if (!p) return;
+  p.a = (S.a || []).slice(0, 8);
+  p.support = (S.support || []).slice(0, 3);
+  if (S.mode && S.mode !== 'none' && S.mode !== 'lanes') S.teamModes[S.mode] = S.teams.active;
+  saveTeams();
+}
+function applyPreset(i, persist) {
+  if (!S.teams || !S.teams.presets[i]) return;
+  const p = S.teams.presets[i];
+  const cap = Math.max(5, modeTeamCap());
+  S.a = (p.a || []).filter(n => n && S.owned.includes(n)).slice(0, cap);
+  while (S.a.length < cap) S.a.push(null);
+  S.support = (p.support || []).filter(n => n && S.owned.includes(n) && !S.a.includes(n)).slice(0, 3);
+  if (persist) saveFormation();
+  if (TEAMS_READY) {
+    renderTeams(); renderPool(); renderTeamPresets();
+  }
+}
+function switchTeamPreset(i) {
+  if (!S.teams || i === S.teams.active) return;
+  saveTeamsActive();
+  S.teams.active = i;
+  if (!S.teams.presets[i]) S.teams.presets[i] = { name: `第${i + 1}队`, a: [], support: [] };
+  applyPreset(i, true);
+  saveTeams();
+  flash(`切换到「${S.teams.presets[i].name}」`);
+}
+function renameTeamPreset(i) {
+  const p = S.teams && S.teams.presets[i];
+  if (!p) return;
+  const name = String(prompt('队伍名称（最多 8 字）', p.name) || '').trim().slice(0, 8);
+  if (!name) return;
+  p.name = name; saveTeams(); renderTeamPresets();
+}
+function renderTeamPresets() {
+  const box = $('#teamPresets');
+  if (!box || !S.teams) return;
+  box.innerHTML = S.teams.presets.map((p, i) =>
+    `<button class="team-preset${i === S.teams.active ? ' active' : ''}" data-team-preset="${i}" title="点击切换 · 双击改名">${esc(p ? p.name : `第${i + 1}队`)}</button>`).join('');
+  box.querySelectorAll('[data-team-preset]').forEach(b => {
+    const i = Number(b.dataset.teamPreset);
+    b.onclick = () => switchTeamPreset(i);
+    b.ondblclick = (e) => { e.preventDefault(); renameTeamPreset(i); };
+  });
+}
+function syncModePreset() {
+  if (!S.teams || !S.teamModes) return;
+  const i = S.teamModes[S.mode];
+  if (Number.isInteger(i) && i !== S.teams.active && S.teams.presets[i]) {
+    S.teams.active = i;
+    applyPreset(i, true);
+    saveTeams();
+  }
 }
 /* ---------------- 羁绊 2.0：上阵 + 助阵共同判定 ---------------- */
 function bondHave(def) {
@@ -1246,6 +1376,8 @@ function renderTrials() {
     return `<div class="trial-card${done ? ' done' : ''}${weekly ? ' weekly' : ''}">
       <div class="tc-head"><b>${esc(t.name)}</b><span class="tc-tag">${weekly ? '周常' : '日常'}</span></div>
       <div class="tc-rule">${esc(t.desc)}</div>
+      ${t.rule ? `<div class="tc-rule-extra">战场规则 · ${esc(t.rule.name)}：${esc(t.rule.desc)}</div>` : ''}
+      ${t.boss ? `<div class="tc-rule-extra boss">${esc(t.boss.desc)}</div>` : ''}
       <div class="tc-meta">敌人 Lv${t.level} · 推荐战力 ${t.power} · ${t.size} 人上阵</div>
       <div class="tc-reward">奖励：${esc(fmtRewards(t.reward))}</div>
       <div class="tc-enemies">${enemies}</div>
@@ -1287,7 +1419,7 @@ const ACH_DEFS = [
   { id: 'lv10', cat: '关卡', name: '初露锋芒', desc: '通关 10 个主线关卡', target: 10,
     cur: clearedLvCount, reward: { 招贤令: 2, 铜钱: 8000 }, title: '初露锋芒' },
   { id: 'lv100', cat: '关卡', name: '百战之师', desc: '通关 100 个主线关卡', target: 100,
-    cur: clearedLvCount, reward: { 招贤令: 5, 兵书: 100 } },
+    cur: clearedLvCount, reward: { 招贤令: 5, 兵书: 100 }, title: '百战之师' },
   { id: 'lv300', cat: '关卡', name: '席卷八方', desc: '通关 300 个主线关卡', target: 300,
     cur: clearedLvCount, reward: { 招贤令: 8, 金符: 3 }, title: '席卷八方' },
   { id: 'lv700', cat: '关卡', name: '天下归心', desc: '通关全部 700 关', target: 700,
@@ -1352,7 +1484,7 @@ const ACH_DEFS = [
     cur: () => S.survival.best || 0, reward: { 招贤令: 3, 塔币: 500 } },
   { id: 'surv30', cat: '无尽', name: '无尽行者', desc: '无尽生存到达第 30 波', target: 30,
     cur: () => S.survival.best || 0, reward: { 招贤令: 8, 神兵: 3 }, title: '无尽行者' },
-];
+].map(a => ({ ...a, reward: scaleReward(a.reward, 2) }));
 
 const COLLECT_DEFS = [
   { id: 'c_myth10', name: '绝世·十', desc: '收集 10 名绝世武将', target: 10, rarity: '绝世', reward: { 招贤令: 3 } },
@@ -1360,11 +1492,11 @@ const COLLECT_DEFS = [
   { id: 'c_myth_all', name: '绝世尽收', desc: '收集全部绝世武将', target: () => S.units.filter(u => u.rarity === '绝世').length,
     rarity: '绝世', reward: { 招贤令: 10, 神兵: 6 }, title: '绝世之主' },
   { id: 'c_legend40', name: '传奇·四十', desc: '收集 40 名传奇武将', target: 40, rarity: '传奇', reward: { 招贤令: 4, 兵书: 100 } },
-  { id: 'c_legend80', name: '传奇·八十', desc: '收集 80 名传奇武将', target: 80, rarity: '传奇', reward: { 招贤令: 8, 金符: 3 } },
+  { id: 'c_legend80', name: '传奇·八十', desc: '收集 80 名传奇武将', target: 80, rarity: '传奇', reward: { 招贤令: 8, 金符: 3 }, title: '传奇收藏家' },
   { id: 'c_fine20', name: '精良·二十', desc: '收集 20 名精良武将', target: 20, rarity: '精良', reward: { 塔币: 300 } },
   { id: 'c_fine50', name: '精良·五十', desc: '收集 50 名精良武将', target: 50, rarity: '精良', reward: { 招贤令: 4 } },
   { id: 'c_common20', name: '普通·二十', desc: '收集 20 名普通武将', target: 20, rarity: '普通', reward: { 铜钱: 15000 } },
-].map(d => ({ ...d, cur: () => rarityOwned(d.rarity) }));
+].map(d => ({ ...d, reward: scaleReward(d.reward, 2), cur: () => rarityOwned(d.rarity) }));
 
 function defaultAchieve() {
   return {
@@ -2559,7 +2691,7 @@ function sweepRemaining(t) {
   if (!t) return 0;
   if (t.mode === 'tower') return Infinity;   // 无限塔
   if (t.mode === 'secret') return 11 - (t.floor || 1);
-  if (t.mode === 'dungeon') return dungeonLeft();
+  if (t.mode === 'dungeon') return dungeonLeft(t.d && t.d.id);
   return 999;
 }
 function sweepUnit(t) { return t && (t.mode === 'tower' || t.mode === 'secret') ? '层' : '次'; }
@@ -2573,7 +2705,7 @@ function sweepEligible(t) {
     if (!t.d) return '副本不存在';
     if (!S.clears['dungeon:' + t.d.id]) return '首次通关后可扫荡';
     if (teamCount() < 5) return '副本需要 5 人编队';
-    if (dungeonLeft() <= 0) return '今日副本次数已用完';
+    if (dungeonLeft(t.d.id) <= 0) return '该副本今日次数已用完';
   }
   if (t.mode === 'ancient') {
     if (!t.d) return '上古阶段不存在';
@@ -2610,8 +2742,8 @@ function sweepInfo(t, max) {
       <span class="sweep-note">扫荡中触发奇遇会自动选择并结算。</span>`;
   }
   if (t.mode === 'dungeon') {
-    return `${costLine} · 当前可扫荡 <b>${max}</b> ${u} · 今日剩余 <b>${dungeonLeft()}/${DUNGEON_DAILY_CAP}</b><br>单次：${esc(fmtRewards(t.d.reward || {}))}<br>
-      <span class="sweep-note">直接结算材料，不进入战斗；每次扫荡计入副本次数。</span>`;
+    return `${costLine} · 当前可扫荡 <b>${max}</b> ${u} · 该副本今日剩余 <b>${dungeonLeft(t.d.id)}/${DUNGEON_DAILY_CAP}</b><br>单次：${esc(fmtRewards(t.d.reward || {}))}<br>
+      <span class="sweep-note">直接结算材料，不进入战斗；每次扫荡计入该副本次数。</span>`;
   }
   if (t.mode === 'tower') {
     return `扫荡已通关的第 <b>${t.floor}</b> 层，只结算重复奖励，<b>不推进层数、不突破未通关关卡</b>。<br>
@@ -2752,7 +2884,7 @@ function doSweepInner() {
   let done = 0, encounters = 0;
   const want = S.sweep.count || 0;
   for (let i = 1; i <= want; i++) {
-    if (t.mode === 'dungeon' && dungeonLeft() <= 0) break;
+    if (t.mode === 'dungeon' && dungeonLeft(t.d.id) <= 0) break;
     if (cost && !spendStamina(cost)) break;
     let r = {}, line = '';
     if (t.mode === 'level') {
@@ -2765,7 +2897,7 @@ function doSweepInner() {
         line = `${fmtRewards(r)} ｜ 奇遇「${enc.title}」→ ${enc.choice}：${fmtRewards(enc.effect)}`;
       } else line = fmtRewards(r);
     } else if (t.mode === 'dungeon') {
-      useDungeonAttempt();
+      if (!useDungeonAttempt(t.d.id)) break;
       r = t.d.reward || {};
       addReward(r); taskBump('battle'); taskBump('win');
       line = fmtRewards(r);
@@ -2891,82 +3023,354 @@ function pthumb(name) { return `/portrait_thumb/${encodeURIComponent(name)}`; }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-/* 音频：WebAudio 程序合成，无需外部素材；音量滑杆实时生效 */
+/* 音频：真实中式配乐（古筝/战鼓/箫）+ 物理建模音效（拨弦/噪声/铜锣/战鼓），非机械振荡器 */
 const AudioSys = (() => {
-  const NOTE = { D3: 146.83, F3: 174.61, G3: 196.0, A3: 220.0, D4: 293.66, F4: 349.23, G4: 392.0, A4: 440.0, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, A5: 880.0 };
-  const MELODY = ['D4', 'A4', 'F4', 'G4', 'A4', null, 'F4', 'D4', 'G4', 'A4', 'C5', 'A4', 'G4', 'F4', 'D4', null];
-  const BASS = ['D3', 'D3', 'F3', 'F3', 'G3', 'G3', 'A3', 'A3'];
-  const STEP = 0.42;
-  let ctx = null, bgmGain = null, sfxGain = null, timer = null, step = 0, nextAt = 0, started = false;
-  let bgmVol = 0.6, sfxVol = 0.8;
+  const TRACK = { home: '/audio/bgm_home.mp3?v=ui18', battle: '/audio/bgm_battle.mp3?v=ui18' };
+  const MIN_GAP = { click: 40, slash: 42, hit: 55, crit: 130, cast: 70, heal: 90, drum: 400, coin: 60 };
+  let ctx = null, master = null, bgmBus = null, sfxBus = null, revSend = null, rev = null;
+  let bgmVol = 0.6, sfxVol = 0.8, ready = false, started = false, muted = false;
+  let curMode = null, active = null, fadeTimer = null;
+  let noiseBuf = null, pluckCache = {}, lastAt = {}, live = 0, nSus = 0, nRes = 0, nSfx = 0, cnt = {};
+  const bufs = {}, loading = {};
 
   function ensure() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+    if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
-    bgmGain = ctx.createGain(); bgmGain.gain.value = bgmVol * 0.16; bgmGain.connect(ctx.destination);
-    sfxGain = ctx.createGain(); sfxGain.gain.value = sfxVol * 0.5; sfxGain.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    bgmBus = ctx.createGain(); bgmBus.gain.value = bgmVol * 0.62; bgmBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = sfxVol * 0.55; sfxBus.connect(master);
+    rev = ctx.createConvolver(); rev.buffer = makeIR(1.9);
+    revSend = ctx.createGain(); revSend.gain.value = 0.22; revSend.connect(rev); rev.connect(master);
+    ready = true;
+    setInterval(sync, 1000);
+    // 看门狗：页面可见时若上下文被宿主挂起、或配乐掉了，自动恢复
+    setInterval(() => {
+      if (!ctx || document.hidden || !started) return;
+      if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { /* ignore */ } }
+      if (!active && curMode && ctx.state === 'running') start(curMode, 1.0);
+    }, 2000);
     return ctx;
   }
-  function tone(freq, when, dur, vol, dest, type) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
-    o.type = type || 'triangle';
-    o.frequency.value = freq;
-    f.type = 'lowpass'; f.frequency.value = 2400;
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(vol, when + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
-    o.connect(f); f.connect(g); g.connect(dest);
-    o.start(when); o.stop(when + dur + 0.05);
+
+  function makeNoise() {
+    if (noiseBuf) return noiseBuf;
+    const sr = ctx.sampleRate, n = Math.floor(sr * 2);
+    noiseBuf = ctx.createBuffer(1, n, sr);
+    const d = noiseBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < n; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048;
+      d[i] = (b0 + b1 + b2 + w * 0.02) * 0.6;
+    }
+    return noiseBuf;
   }
-  function tick() {
+
+  // 混响脉冲：预延迟 + 指数衰减噪声，左右去相关
+  function makeIR(sec) {
+    const sr = ctx.sampleRate, n = Math.floor(sr * sec);
+    const b = ctx.createBuffer(2, n, sr);
+    const pre = Math.floor(sr * 0.02);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      for (let i = 0; i < n; i++) {
+        if (i < pre) { d[i] = 0; continue; }
+        const t = (i - pre) / (n - pre);
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.6) * (c ? 0.86 : 1);
+      }
+    }
+    return b;
+  }
+
+  // Karplus-Strong 拨弦：真实古筝/古琴的衰减弦音，不是正弦蜂鸣
+  function pluckBuf(freq, dur) {
+    const key = Math.round(freq * 10) + '_' + Math.round(dur * 10);
+    if (pluckCache[key]) return pluckCache[key];
+    const sr = ctx.sampleRate, len = Math.max(64, Math.floor(sr * dur));
+    const N = Math.max(2, Math.round(sr / freq));
+    const buf = ctx.createBuffer(1, len, sr);
+    const out = buf.getChannelData(0);
+    const ring = new Float32Array(N);
+    let prev = 0;
+    for (let i = 0; i < N; i++) { prev = prev * 0.55 + (Math.random() * 2 - 1) * 0.45; ring[i] = prev; }
+    let idx = 0, last = 0;
+    const damp = 0.9968 - Math.min(0.02, freq / 60000);
+    for (let i = 0; i < len; i++) {
+      const cur = ring[idx];
+      out[i] = cur;
+      ring[idx] = (cur + last) * 0.5 * damp;
+      last = cur;
+      idx = (idx + 1) % N;
+    }
+    const fade = Math.floor(sr * 0.06);
+    for (let i = 0; i < fade && i < len; i++) out[len - 1 - i] *= i / fade;
+    pluckCache[key] = buf;
+    return buf;
+  }
+
+  function env(g, when, a, d, peak) {
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), when + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + a + d);
+  }
+
+  function pan(v) {
+    if (!ctx.createStereoPanner) return null;
+    const p = ctx.createStereoPanner();
+    p.pan.value = v;
+    return p;
+  }
+
+  function out(node, wet, pv) {
+    let n = node;
+    if (pv !== undefined && pv !== null) { const p = pan(pv); if (p) { n.connect(p); n = p; } }
+    n.connect(sfxBus);
+    if (wet) { const s = ctx.createGain(); s.gain.value = wet; n.connect(s); s.connect(revSend); }
+  }
+
+  function pluck(freq, when, dur, vol, wet, pv) {
+    const s = ctx.createBufferSource();
+    s.buffer = pluckBuf(freq, dur + 0.15);
+    const g = ctx.createGain(); g.gain.value = vol;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.min(9000, freq * 14);
+    s.connect(f); f.connect(g); out(g, wet, pv);
+    s.start(when); s.stop(when + dur + 0.2);
+  }
+
+  function thump(freq, when, dur, vol, drop, wet) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(freq, when);
+    if (drop) o.frequency.exponentialRampToValueAtTime(Math.max(28, freq * drop), when + dur * 0.8);
+    env(g, when, 0.006, dur, vol);
+    o.connect(g); out(g, wet);
+    o.start(when); o.stop(when + dur + 0.1);
+  }
+
+  function noise(when, dur, type, f0, f1, q, vol, wet, pv) {
+    const s = ctx.createBufferSource();
+    s.buffer = makeNoise();
+    s.loop = true;
+    s.playbackRate.value = 0.85 + Math.random() * 0.3;
+    const f = ctx.createBiquadFilter();
+    f.type = type || 'bandpass';
+    f.frequency.setValueAtTime(f0, when);
+    if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(Math.max(60, f1), when + dur);
+    f.Q.value = q || 1;
+    const g = ctx.createGain();
+    env(g, when, 0.004, dur, vol);
+    s.connect(f); f.connect(g); out(g, wet, pv);
+    s.start(when, Math.random() * 1.2); s.stop(when + dur + 0.08);
+  }
+
+  // 青铜/铜锣：非谐分音叠加
+  function metal(base, when, dur, vol, wet) {
+    [1, 2.76, 5.4, 8.93].forEach((r, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = base * r;
+      env(g, when + i * 0.004, 0.004, dur / (1 + i * 0.5), vol / (1 + i * 1.4));
+      o.connect(g); out(g, wet);
+      o.start(when); o.stop(when + dur + 0.2);
+    });
+  }
+
+  function trackUrl(name) { return TRACK[name]; }
+
+  function load(name) {
+    if (bufs[name] || loading[name]) return loading[name];
+    loading[name] = fetch(trackUrl(name))
+      .then(r => r.arrayBuffer())
+      .then(ab => new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)))
+      .then(b => { bufs[name] = b; return b; })
+      .catch(e => { loading[name] = null; return null; });
+    return loading[name];
+  }
+
+  function stopActive(fade) {
+    if (!active) return;
+    const a = active; active = null;
+    const t = ctx.currentTime;
+    try {
+      a.gain.gain.cancelScheduledValues(t);
+      a.gain.gain.setValueAtTime(a.gain.gain.value, t);
+      a.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
+      a.src.stop(t + fade + 0.05);
+    } catch (e) { /* ignore */ }
+    sync();
+  }
+
+  function start(name, fade) {
+    const b = bufs[name];
+    if (!b) return;
+    const src = ctx.createBufferSource();
+    src.buffer = b; src.loop = true;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(g); g.connect(bgmBus);
+    src.start(ctx.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(1, ctx.currentTime + fade);
+    active = { name, src, gain: g };
+    sync();
+  }
+
+  // 把音频状态镜像到 <html data-audio>，供外部只读诊断
+  function sync() {
+    try {
+      document.documentElement.dataset.audio = [
+        'mode:' + (curMode || '-'),
+        'play:' + (active ? active.name : '-'),
+        'state:' + (ctx ? ctx.state : '-'),
+        'loaded:' + (Object.keys(bufs).join('+') || '-'),
+        'sus:' + nSus,
+        'res:' + nRes,
+        'sfx:' + nSfx,
+        'vol:' + bgmVol.toFixed(2) + '/' + sfxVol.toFixed(2),
+        'k:' + Object.keys(cnt).map(k => k + cnt[k]).join('.')
+      ].join(' ');
+    } catch (e) { /* ignore */ }
+  }
+
+  async function setMode(m) {
+    if (curMode === m) return;
+    curMode = m;
+    sync();
+    if (!started || !ctx) return;
+    load(m).then(b => {
+      if (!b) return;
+      if (curMode !== m) return;
+      const fade = active ? 1.4 : 2.2;
+      stopActive(0.7);
+      start(m, fade);
+    });
+  }
+
+  function unlock() {
+    if (!ensure()) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    if (started) return;
+    started = true;
+    const m = curMode || 'home';
+    curMode = m;
+    load(m).then(b => {
+      if (!b) return;
+      stopActive(0.2);
+      start(m, 2.4);
+    });
+  }
+
+  function gate(kind) {
+    const now = ctx.currentTime * 1000;
+    const gap = MIN_GAP[kind] || 50;
+    if (lastAt[kind] && now - lastAt[kind] < gap) return false;
+    lastAt[kind] = now;
+    return true;
+  }
+
+  function play(kind, opt) {
+    // 被系统/宿主挂起的上下文：页面可见时自愈，避免“点了没声音”
+    if (ctx && ctx.state === 'suspended' && !document.hidden) { try { ctx.resume(); } catch (e) { /* ignore */ } }
     if (!ctx || ctx.state !== 'running') return;
-    if (nextAt < ctx.currentTime) nextAt = ctx.currentTime + 0.05;
-    const ahead = ctx.currentTime + 0.2;
-    while (nextAt < ahead) {
-      const name = MELODY[step % MELODY.length];
-      if (name) tone(NOTE[name], nextAt, 0.75, 0.5, bgmGain, 'triangle');
-      if (step % 4 === 0) tone(NOTE[BASS[(step / 4 | 0) % BASS.length]], nextAt, 1.6, 0.32, bgmGain, 'sine');
-      nextAt += STEP;
-      step++;
+    if (!kind) kind = 'click';
+    if (!gate(kind)) return;
+    if (live > 14) return;
+    nSfx++; cnt[kind] = (cnt[kind] || 0) + 1;
+    live++;
+    setTimeout(() => { live--; }, 400);
+    const t = ctx.currentTime + 0.005;
+    const o = opt || {};
+    const pv = o.pan !== undefined ? o.pan : (Math.random() * 0.5 - 0.25);
+    switch (kind) {
+      case 'click': // 木鱼/木牌轻击
+        pluck(430 + Math.random() * 40, t, 0.16, 0.20, 0.05, 0);
+        noise(t, 0.05, 'bandpass', 2200, 1600, 1.4, 0.05, 0.02, 0);
+        break;
+      case 'seal': // 印章砸落
+        thump(96, t, 0.30, 0.42, 0.45, 0.10);
+        noise(t, 0.16, 'lowpass', 1400, 400, 0.7, 0.20, 0.16, 0);
+        break;
+      case 'chime': // 青铜铃
+        metal(520, t, 1.5, 0.16, 0.30);
+        pluck(1046, t + 0.01, 0.5, 0.09, 0.18, 0.1);
+        break;
+      case 'win': // 战功：鼓 + 上行古筝
+        thump(78, t, 0.5, 0.40, 0.5, 0.12);
+        [293.66, 440, 587.33, 880].forEach((f, i) => pluck(f, t + 0.06 + i * 0.10, 1.1, 0.15, 0.28, (i - 1.5) * 0.2));
+        metal(760, t + 0.34, 1.6, 0.10, 0.30);
+        break;
+      case 'lose': // 败阵：闷鼓 + 下沉风声
+        thump(64, t, 0.9, 0.38, 0.55, 0.16);
+        noise(t + 0.04, 1.0, 'lowpass', 900, 160, 0.9, 0.16, 0.24, 0);
+        pluck(196, t + 0.20, 1.0, 0.12, 0.28, 0);
+        break;
+      case 'pull': // 抽将：五声上行拨弦 + 铃
+        [293.66, 349.23, 440, 523.25, 587.33, 698.46].forEach((f, i) =>
+          pluck(f, t + i * 0.065, 0.7, 0.13 - i * 0.008, 0.22, (i - 2.5) * 0.16));
+        metal(880, t + 0.30, 1.2, 0.07, 0.26);
+        break;
+      case 'slash': // 刀风
+        noise(t, 0.17, 'bandpass', 3200, 620, 1.1, 0.26, 0.10, pv);
+        break;
+      case 'hit': // 闷响入肉
+        thump(120, t, 0.16, 0.34, 0.62, 0.06);
+        noise(t, 0.10, 'lowpass', 1600, 500, 0.8, 0.18, 0.08, pv);
+        break;
+      case 'crit': // 暴击：刀风 + 金属崩裂 + 重鼓
+        noise(t, 0.22, 'bandpass', 5200, 900, 0.9, 0.30, 0.16, pv);
+        metal(1180, t + 0.02, 0.7, 0.13, 0.26);
+        thump(86, t, 0.30, 0.30, 0.5, 0.14);
+        break;
+      case 'cast': // 施法：上扬气声 + 弦音
+        noise(t, 0.36, 'bandpass', 420, 2600, 1.6, 0.12, 0.20, pv);
+        pluck(523.25, t + 0.05, 0.6, 0.08, 0.26, pv);
+        break;
+      case 'heal': // 治疗：簫气 + 双音
+        noise(t, 0.42, 'bandpass', 1200, 2400, 2.2, 0.07, 0.24, pv);
+        pluck(659.25, t, 0.9, 0.10, 0.30, pv);
+        pluck(880, t + 0.07, 0.8, 0.07, 0.26, pv);
+        break;
+      case 'death': // 阵亡：低鼓 + 长滑
+        thump(58, t, 0.7, 0.34, 0.5, 0.16);
+        noise(t + 0.03, 0.7, 'lowpass', 700, 140, 0.8, 0.14, 0.22, pv);
+        break;
+      case 'drum': // 开战战鼓
+        thump(58, t, 0.55, 0.46, 0.42, 0.16);
+        noise(t, 0.22, 'lowpass', 1100, 260, 0.8, 0.24, 0.14, 0);
+        thump(58, t + 0.26, 0.42, 0.34, 0.45, 0.14);
+        break;
+      case 'coin': // 铜钱
+        metal(1046, t, 0.35, 0.10, 0.16);
+        break;
+      default:
+        pluck(430, t, 0.16, 0.16, 0.05, 0);
     }
   }
-  function unlock() {
-    if (!ensure() || started) return;
-    started = true;
-    nextAt = ctx.currentTime + 0.15;
-    step = 0;
-    timer = setInterval(tick, 80);
-  }
-  function play(kind) {
-    if (!ensure()) return;
-    const t = ctx.currentTime;
-    if (kind === 'seal') tone(392.0, t, 0.16, 0.1, sfxGain, 'sine');
-    else if (kind === 'chime') { tone(NOTE.A4, t, 0.3, 0.12, sfxGain, 'triangle'); tone(NOTE.E5, t + 0.07, 0.4, 0.1, sfxGain, 'triangle'); }
-    else if (kind === 'win') {
-      tone(NOTE.D4, t, 0.22, 0.16, sfxGain, 'triangle');
-      tone(NOTE.A4, t + 0.12, 0.22, 0.16, sfxGain, 'triangle');
-      tone(NOTE.D5, t + 0.24, 0.5, 0.18, sfxGain, 'triangle');
-    } else if (kind === 'lose') {
-      tone(NOTE.A4, t, 0.3, 0.14, sfxGain, 'sine');
-      tone(NOTE.F4, t + 0.16, 0.3, 0.13, sfxGain, 'sine');
-      tone(NOTE.D4, t + 0.32, 0.6, 0.15, sfxGain, 'sine');
-    } else if (kind === 'pull') {
-      ['D4', 'F4', 'A4', 'C5', 'D5'].forEach((k, i) => tone(NOTE[k], t + i * 0.055, 0.5, 0.12, sfxGain, 'triangle'));
-    } else tone(784.0, t, 0.09, 0.09, sfxGain, 'triangle');
-  }
+
   function setBgm(v) {
     bgmVol = Math.max(0, Math.min(100, v)) / 100;
-    if (bgmGain && ctx) bgmGain.gain.setTargetAtTime(bgmVol * 0.16, ctx.currentTime, 0.05);
+    if (bgmBus && ctx) bgmBus.gain.setTargetAtTime(bgmVol * 0.62, ctx.currentTime, 0.08);
   }
   function setSfx(v) {
     sfxVol = Math.max(0, Math.min(100, v)) / 100;
-    if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(sfxVol * 0.5, ctx.currentTime, 0.05);
+    if (sfxBus && ctx) sfxBus.gain.setTargetAtTime(sfxVol * 0.55, ctx.currentTime, 0.06);
   }
-  function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
-  function resume() { if (ctx && started && ctx.state === 'suspended') ctx.resume(); }
-  return { unlock, play, setBgm, setSfx, suspend, resume, getCtx: () => ctx, getBus: () => sfxGain };
+  function suspend() {
+    nSus++;
+    if (ctx && ctx.state === 'running') ctx.suspend();
+    if (active && active.src) { try { active.src.stop(); } catch (e) { /* ignore */ } active = null; }
+    sync();
+  }
+  function resume() {
+    nRes++;
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    if (started && curMode && !active) start(curMode, 1.2);
+    sync();
+  }
+  return { unlock, play, setMode, mode: setMode, setBgm, setSfx, suspend, resume, getCtx: () => ctx,
+    debug: () => ({ mode: curMode, playing: !!active, loaded: Object.keys(bufs), state: ctx && ctx.state, bgm: bgmVol, sfx: sfxVol, live }) };
 })();
 window.AudioSys = AudioSys;
 
@@ -3007,6 +3411,8 @@ async function init() {
   loadTrialState();
   loadWorldBossState();
   loadDungeonDaily();
+  loadTravel();
+  loadLanes();
   loadExpedition();
   loadSurvival();
   loadAchieve();
@@ -3014,6 +3420,7 @@ async function init() {
   loadMeta();
   syncViewToProgress();
   loadFormation();
+  loadTeams();
   loadAncientRun();
   $('#status').textContent = '星命既定';
   renderFilters();
@@ -3089,6 +3496,11 @@ function resetGame() {
   S.expedition = { slots: [null, null, null] }; saveExpedition();
   S.survival = { active: false, wave: 1, seed: 0, upgrades: [], pending: [], best: 0, milestones: [] }; saveSurvival();
   S.mode = 'none'; S.bLocked = false; S.manual = false; S.ending = false;
+  S.dungeonDaily = { date: '', counts: {} }; saveDungeonDaily();
+  S.travel = { date: '', count: 0 }; saveTravel();
+  S.lanes = { date: '', used: 0, best: 0 }; S.lanesData = null; saveLanes();
+  S.teams = { active: 0, presets: Array.from({ length: TEAM_PRESET_COUNT }, (_, i) => ({ name: `第${i + 1}队`, a: [], support: [] })) };
+  S.teamModes = {}; saveTeams();
   S.config = { level: 1, bt: 0, aw: 0, equip: 0 }; syncPlayerLevel();
   S.volume = 1; S.chapter = 1;
   saveProgress(); saveClears(); saveInventory(); saveUnitProgress(); saveFormation(); saveConfig(); saveOwned(); saveGacha(); saveTower(); saveStamina(); saveSecret(); saveSeason(); saveShopStock();
@@ -3097,7 +3509,14 @@ function resetGame() {
 }
 
 function addReward(reward) {
-  for (const k in reward) S.inventory[k] = (S.inventory[k] || 0) + reward[k];
+  for (const k in reward) {
+    // 重复的专属神器自动化为神器碎片，避免占背包
+    if (ARTIFACTS[k] && (S.inventory[k] || 0) > 0) {
+      S.inventory['神器碎片'] = (S.inventory['神器碎片'] || 0) + 10;
+      continue;
+    }
+    S.inventory[k] = (S.inventory[k] || 0) + reward[k];
+  }
   saveInventory(); renderWallet();
 }
 
@@ -3115,7 +3534,7 @@ function renderDungeons() {
   const box = $('#dungeonGrid');
   if (!box) return;
   const daily = $('#dungeonDaily');
-  if (daily) daily.innerHTML = `今日副本次数 <b>${dungeonLeft()}/${DUNGEON_DAILY_CAP}</b> · 每日 0 点重置`;
+  if (daily) daily.innerHTML = `每个副本每日 <b>${DUNGEON_DAILY_CAP}</b> 次 · 每日 0 点重置`;
   box.innerHTML = '';
   const cats = [...new Set(S.dungeons.map(x => x.cat))];
   cats.forEach(cat => {
@@ -3127,16 +3546,18 @@ function renderDungeons() {
       <div class="dc-sub">产出 ${esc(first.material)} · 体力 12</div><div class="dc-btns"></div>`;
     const btns = d.querySelector('.dc-btns');
     list.forEach(it => {
+      const left = dungeonLeft(it.id);
       const wrap = document.createElement('span'); wrap.className = 'dc-pair';
       const b = document.createElement('button');
-      b.textContent = it.difficulty;
-      b.title = `推荐 Lv${it.config.level} · ${it.reward[it.material]} ${it.material}`;
+      b.textContent = left < DUNGEON_DAILY_CAP ? `${it.difficulty}·${left}` : it.difficulty;
+      b.title = `推荐 Lv${it.config.level} · ${it.reward[it.material]} ${it.material} · 今日剩余 ${left}/${DUNGEON_DAILY_CAP}`;
+      b.disabled = left <= 0;
       b.onclick = () => challengeDungeon(it.id);
       const s = document.createElement('button');
       s.className = 'mini ghost'; s.textContent = '扫';
       const cleared = !!S.clears['dungeon:' + it.id];
-      s.disabled = !cleared;
-      s.title = cleared ? `扫荡副本 · ${it.difficulty}` : '首次通关后可扫荡';
+      s.disabled = !cleared || left <= 0;
+      s.title = !cleared ? '首次通关后可扫荡' : left <= 0 ? '该副本今日次数已用完' : `扫荡副本 · ${it.difficulty} · 今日剩余 ${left}`;
       s.onclick = () => openSweepFor('dungeon', it.id);
       wrap.append(b, s); btns.appendChild(wrap);
     });
@@ -3153,6 +3574,7 @@ function buildSecretMap() {
     const battle = src.find(n => n.type === 'battle') || { type: 'battle', name: '遭遇战', enemies: fd.enemies || [], config: fd.config || {}, reward: fd.reward || {} };
     const elite = src.find(n => n.type === 'elite') || battle;
     const specials = src.filter(n => ['shop', 'event', 'recruit', 'relic'].includes(n.type));
+    const risk = src.find(n => n.type === 'risk');
     let nodes;
     if (f === 9) {
       nodes = [{ ...elite, type: 'boss', name: '秘境首领', desc: '最终首领，击败即通关' }];
@@ -3162,6 +3584,7 @@ function buildSecretMap() {
         { ...battle },
         { ...elite },
       ];
+      if (risk) nodes.push({ ...risk });
     }
     nodes.forEach((n, i) => { n.layer = f; n.idx = i; });
     layers.push({ floor: f + 1, nodes });
@@ -3378,7 +3801,7 @@ function renderSecret() {
       <div class="sm-label">第 ${li + 1} 层${done ? ' · 已通过' : current ? ' · 当前' : ''}</div>
       <div class="sm-nodes">${layer.nodes.map((n, ni) => {
         const can = avail.includes(ni);
-        const icon = { battle: '战', elite: '精', boss: '首', event: '遇', recruit: '招', shop: '商', relic: '遗' }[n.type] || '·';
+        const icon = { battle: '战', elite: '精', risk: '险', boss: '首', event: '遇', recruit: '招', shop: '商', relic: '遗' }[n.type] || '·';
         return `<button class="sm-node ${n.type}${can ? ' avail' : ''}${done ? ' done' : ''}" data-layer="${li}" data-idx="${ni}" ${can ? '' : 'disabled'}>
           <i>${icon}</i><b>${esc(n.name)}</b><span>${esc(n.desc || '')}</span></button>`;
       }).join('')}</div></div>`;
@@ -3609,7 +4032,8 @@ const SEASON_TIERS = [
   { id: 't45', need: 45, rw: { 塔币: 1000, 金符: 5 }, title: '赛季·初露锋芒' },
   { id: 't75', need: 75, rw: { 神兵: 5, 神器碎片: 10 }, title: '赛季·纵横' },
   { id: 't110', need: 110, rw: { 招贤令: 10, 金符: 10, 神兵: 10 }, title: '赛季·无双', frame: true },
-];
+  { id: 't130', need: 130, rw: { 招贤令: 15, 金符: 10, 神兵: 12, 神器碎片: 20 }, title: '赛季·完美收官' },
+].map(t => ({ ...t, rw: scaleReward(t.rw, 1.8) }));
 function seasonMeta() {
   const start = Date.UTC(2026, 0, 1);
   const idx = Math.floor((Date.now() - start) / (42 * 86400000));
@@ -3654,7 +4078,7 @@ function seasonTaskDefs() {
     { id: 's_own50', name: '拥有 50 名武将', target: 50, pts: 10, rw: { 招贤令: 4 }, cur: () => S.owned.length },
     { id: 's_bond15', name: '触发 15 种羁绊', target: 15, pts: 10, rw: { 魂石: 10 }, cur: () => (S.achieve.stats.bondKinds || []).length },
     { id: 's_aff1', name: '1 名武将好感满级', target: 1, pts: 10, rw: { 招贤令: 5, 神兵: 2 }, cur: affMaxCount },
-  ];
+  ].map(t => ({ ...t, rw: scaleReward(t.rw, 2) }));
 }
 function seasonWeeklyDefs() {
   const c = (S.season.weekly && S.season.weekly.counters) || {};
@@ -3664,7 +4088,7 @@ function seasonWeeklyDefs() {
     { id: 'w_weeklyboss1', name: '本周通关 1 次周常 BOSS', target: 1, pts: 10, rw: { 招贤令: 3 }, cur: () => c.weeklyBoss || 0 },
     { id: 'w_tower5', name: '本周推进将星塔 5 层', target: 5, pts: 5, rw: { 塔币: 300 }, cur: () => c.tower || 0 },
     { id: 'w_expedition3', name: '本周完成 3 次内政派遣', target: 3, pts: 5, rw: { 铜钱: 10000 }, cur: () => c.expeditions || 0 },
-  ];
+  ].map(t => ({ ...t, rw: scaleReward(t.rw, 2) }));
 }
 function bumpSeasonWeekly(key, n) {
   syncSeason();
@@ -3817,6 +4241,7 @@ function showScreen(name) {
   S.screen = name;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
   document.body.classList.remove('in-battle');
+  try { AudioSys.setMode('home'); } catch (e) { /* ignore */ }
   $('#codex').hidden = true;
   $('#detail').hidden = true;
   $('#homeScreen').hidden = true;
@@ -3831,6 +4256,7 @@ function showScreen(name) {
   $('#worldbossScreen').hidden = true;
   $('#expeditionScreen').hidden = true;
   $('#survivalScreen').hidden = true;
+  $('#lanesScreen').hidden = true;
   $('#seasonScreen').hidden = true;
   $('#questScreen').hidden = true;
   $('#storyScreen').hidden = true;
@@ -3876,6 +4302,9 @@ function showScreen(name) {
   } else if (name === 'survival') {
     $('#survivalScreen').hidden = false;
     renderSurvival();
+  } else if (name === 'lanes') {
+    $('#lanesScreen').hidden = false;
+    renderLanesScreen();
   } else if (name === 'quest') {
     $('#questScreen').hidden = false;
     renderQuestScreen();
@@ -3900,7 +4329,7 @@ function showScreen(name) {
     });
     if (name === 'growth') { initGrowthSelect(); renderGrowth(); }
   }
-  if (name === 'formation') { renderTeams(); renderPool(); }
+  if (name === 'formation') { syncModePreset(); renderTeams(); renderPool(); renderTeamPresets(); }
   window.scrollTo(0, 0);
 }
 
@@ -3966,6 +4395,8 @@ function renderHome() {
         }).join('')}</div>
       </div></div>`;
   }
+  const tv = document.querySelector('#homeScreen .home-tiles button[data-go="travel"] .tile-txt em');
+  if (tv) tv.textContent = `今日剩 ${travelLeft()}/${TRAVEL_DAILY_CAP} 次`;
   const today = new Date().toISOString().slice(0, 10);
   if (S.stamina.claimDate !== today) { S.stamina.claimDate = today; S.stamina.claims = [false, false]; }
   const cs = S.stamina.claims || [false, false];
@@ -4302,6 +4733,7 @@ function renderShop() {
       else { S.inventory[it.name] = (S.inventory[it.name] || 0) + it.amount; }
       S.shopStock[key] -= 1;
       saveInventory(); saveShopStock(); renderWallet(); renderShop();
+      try { AudioSys.play('coin'); } catch (e) { /* ignore */ }
       flash(`购买 ${it.name} ×${it.amount}`);
     };
     d.querySelector('.si-price').appendChild(b);
@@ -5064,7 +5496,7 @@ function renderBag(tab) {
 function openBag() { renderBag(); $('#bag').hidden = false; }
 
 /* 存档导出 / 导入：只处理游戏数据键，画质与音量等设置不随存档走 */
-const SAVE_KEYS = ['sg_config', 'sg_progress', 'sg_clears', 'sg_inventory', 'sg_units', 'sg_formation', 'sg_owned', 'sg_gacha', 'sg_tower', 'sg_stamina', 'sg_secret', 'sg_season', 'sg_shop', 'sg_story', 'sg_tasks', 'sg_chapters', 'sg_relics', 'sg_trials', 'sg_achieve', 'sg_affinity', 'sg_worldboss', 'sg_expedition', 'sg_survival', 'sg_ancientrun', 'sg_newbie', 'sg_codexgift', 'sg_artifacts', 'sg_dungeon_daily'];
+const SAVE_KEYS = ['sg_config', 'sg_progress', 'sg_clears', 'sg_inventory', 'sg_units', 'sg_formation', 'sg_owned', 'sg_gacha', 'sg_tower', 'sg_stamina', 'sg_secret', 'sg_season', 'sg_shop', 'sg_story', 'sg_tasks', 'sg_chapters', 'sg_relics', 'sg_trials', 'sg_achieve', 'sg_affinity', 'sg_worldboss', 'sg_expedition', 'sg_survival', 'sg_ancientrun', 'sg_newbie', 'sg_codexgift', 'sg_artifacts', 'sg_dungeon_daily', 'sg_travel', 'sg_teams', 'sg_lanes'];
 
 function saveSummary() {
   let n = 0, bytes = 0;
@@ -5162,8 +5594,13 @@ function bind() {
     AudioSys.unlock();
     if (e.target.closest && e.target.closest('button')) AudioSys.play('click');
   }, true);
+  // 不再随 visibilitychange 停播：宿主窗口（PiP / 后台标签）会让
+  // visibilitychange 每秒抖动，任何 suspend 都会把配乐切成“卡带”。
+  // 改由 AudioSys 内部看门狗在页面可见时自愈。
+  window.__visLog = '';
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) AudioSys.suspend(); else AudioSys.resume();
+    window.__visLog = (window.__visLog + (document.hidden ? 'H' : 'V')).slice(-12);
+    document.documentElement.dataset.vis = window.__visLog;
   });
   const homeMore = $('#homeMore'), cityMore = $('#cityMore');
   if (homeMore && cityMore) {
@@ -5250,6 +5687,7 @@ function bind() {
   };
   if ($('#secretSweep')) $('#secretSweep').onclick = () => openSweepFor('secret');
   $('#toFormation').onclick = () => showScreen('formation');
+  if ($('#lanesStart')) $('#lanesStart').onclick = startLanes;
   if ($('#sweepBtn')) $('#sweepBtn').onclick = openSweep;
   if ($('#sweepStart')) $('#sweepStart').onclick = doSweep;
   // 扫荡弹窗只允许点右上角 × 关闭；点背景不再关闭，防止点按钮时误触把结算关掉
@@ -5523,6 +5961,156 @@ function bind() {
   $('#skip').onclick = () => { skipBattle(); };
 }
 
+function buildPlayerProgress(names) {
+  const pp = {};
+  (names || []).forEach(n => {
+    const p = S.unitProgress[n];
+    if (!p) return;
+    const q = { ...p };
+    if (p.skillBook) q.skillBook = skillBookInfo(p.skillBook);
+    if (p.tacticBook) q.tacticBook = tacticBookInfo(p.tacticBook);
+    if (p.artifact) { q.artifact = p.artifact; q.artifactLv = artifactLevel(p.artifact); }
+    if (p.relic && S.relics[p.relic]) q.relic = S.relics[p.relic];
+    if (p.sigils && p.sigils.length) q.sigils = p.sigils.map(s => ({ name: s.name, stats: s.stats, special: s.special || null }));
+    pp[n] = q;
+  });
+  return pp;
+}
+/* ---------------- 三路会战 ---------------- */
+function laneHash() {
+  let h = 2166136261;
+  const s = (typeof todayStr === 'function') ? todayStr() : new Date().toISOString().slice(0, 10);
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function laneRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function buildLanes() {
+  if (S.lanesData) return S.lanesData;
+  const rng = laneRng(laneHash() ^ 0x9e3779b9);
+  const pools = [['普通', '精良'], ['精良', '传奇'], ['传奇', '绝世']];
+  const lanes = [];
+  for (let i = 0; i < 3; i++) {
+    const pool = (S.units || []).filter(u => pools[i].includes(u.rarity));
+    const arr = pool.slice(), picked = [];
+    while (picked.length < 5 && arr.length) {
+      picked.push(arr.splice(Math.floor(rng() * arr.length), 1)[0].name);
+    }
+    if (picked.length < 5) {
+      (S.units || []).forEach(u => { if (picked.length < 5 && !picked.includes(u.name)) picked.push(u.name); });
+    }
+    lanes.push({
+      name: ['左路', '中路', '右路'][i], enemies: picked,
+      level: playerLevel() + 10 + i * 15, bt: i, aw: i * 2, equip: i > 0 ? 1 : 0,
+    });
+  }
+  S.lanesData = { lanes };
+  return S.lanesData;
+}
+function laneTeams() {
+  const out = [];
+  for (let i = 0; i < 3; i++) {
+    const p = S.teams && S.teams.presets[i];
+    out.push({ name: (p && p.name) || `第${i + 1}队`, a: ((p && p.a) || []).filter(n => n && S.owned.includes(n)).slice(0, 5) });
+  }
+  return out;
+}
+function renderLanesScreen() {
+  syncLanes();
+  const box = $('#lanesLanes'); if (!box) return;
+  const data = buildLanes(), teams = laneTeams();
+  if ($('#lanesLeft')) $('#lanesLeft').textContent = `今日剩余 ${lanesLeft()}/${LANES_DAILY_CAP} 次 · 最好 ${S.lanes.best || 0}/3 胜`;
+  if ($('#lanesTeams')) {
+    $('#lanesTeams').innerHTML = teams.map((t, i) => {
+      return `<div class="lane-team${t.a.length < 5 ? ' bad' : ''}"><b>${esc(t.name)}</b><span>${t.a.length}/5 · ${t.a.length ? t.a.map(esc).join('、') : '未编队'}</span>
+        <button class="mini ghost" data-lane-edit="${i}">编队</button></div>`;
+    }).join('');
+    $('#lanesTeams').querySelectorAll('[data-lane-edit]').forEach(b => {
+      b.onclick = () => { switchTeamPreset(Number(b.dataset.laneEdit)); S.mode = 'none'; showScreen('formation'); flash('编好队后回到「三路会战」开战'); };
+    });
+  }
+  box.innerHTML = data.lanes.map((ln, i) => {
+    const t = teams[i], ok = t.a.length >= 5;
+    return `<div class="lane-card${ok ? '' : ' bad'}">
+      <div class="lc-head"><b>${ln.name}</b><span>Lv${ln.level} · ${esc(t.name)}</span></div>
+      <div class="lc-enemies">${ln.enemies.map(n => `<span>${esc(n)}</span>`).join('')}</div>
+      <div class="lc-state">${ok ? '已就绪' : '该队不足 5 人'}</div></div>`;
+  }).join('');
+  const btn = $('#lanesStart');
+  if (btn) {
+    btn.disabled = lanesLeft() <= 0;
+    btn.textContent = lanesLeft() > 0 ? '开始三路会战（30 体力）' : '今日次数已用完';
+  }
+}
+async function startLanes() {
+  syncLanes();
+  if (lanesLeft() <= 0) { flash('今日三路会战次数已用完'); return; }
+  const teams = laneTeams();
+  const bad = teams.findIndex(t => t.a.length < 5);
+  if (bad >= 0) { flash(`${teams[bad].name}不足 5 人，请先编队`); return; }
+  if (!spendStamina(30)) return;
+  S.lanes.used = (S.lanes.used || 0) + 1; saveLanes();
+  const data = buildLanes();
+  const btn = $('#lanesStart');
+  if (btn) { btn.disabled = true; btn.textContent = '交战中…'; }
+  const box = $('#lanesResult');
+  if (box) box.innerHTML = '<div class="lane-wait">三路交战中…</div>';
+  let wins = 0;
+  const lines = [];
+  try {
+    for (let i = 0; i < 3; i++) {
+      const ln = data.lanes[i], a = teams[i].a;
+      const r = await fetch('/api/battle', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          a, b: ln.enemies, seed: (laneHash() + i * 7919) >>> 0,
+          level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip,
+          enemy_config: { level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip },
+          player_progress: buildPlayerProgress(a),
+        }),
+      });
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      const win = d.winner === 0;
+      if (win) wins++;
+      lines.push({ name: ln.name, team: teams[i].name, win, rounds: d.rounds || d.round || 0 });
+    }
+  } catch (e) {
+    flash('三路会战失败：' + e.message);
+    if (btn) { btn.disabled = lanesLeft() <= 0; btn.textContent = '开始三路会战（30 体力）'; }
+    return;
+  }
+  const rw = {};
+  lines.forEach((l, i) => {
+    if (l.win) {
+      rw['铜钱'] = (rw['铜钱'] || 0) + 4000 + i * 3000;
+      rw['兵书'] = (rw['兵书'] || 0) + 15 + i * 10;
+    }
+  });
+  if (wins >= 2) rw['招贤令'] = (rw['招贤令'] || 0) + (wins === 3 ? 3 : 1);
+  if (wins === 3) { rw['神兵'] = 1; rw['神器碎片'] = 5; }
+  if (!Object.keys(rw).length) rw['铜钱'] = 1000;
+  addReward(rw);
+  taskBump('battle');
+  if (wins) taskBump('win');
+  if (wins > (S.lanes.best || 0)) { S.lanes.best = wins; saveLanes(); }
+  if (box) {
+    box.innerHTML = `<div class="lane-sum">三路结果：<b>${wins}/3 胜</b></div>` +
+      lines.map(l => `<div class="lane-row ${l.win ? 'win' : 'lose'}"><span>${esc(l.name)} · ${esc(l.team)}</span><b>${l.win ? '胜' : '败'}</b><em>${l.rounds} 回合</em></div>`).join('') +
+      `<div class="lane-reward">战利品：${esc(fmtRewards(rw))}</div>`;
+  }
+  renderLanesScreen();
+  renderWallet();
+}
+
 async function startBattle() {
   if (window.HeroShow && HeroShow.warmup) HeroShow.warmup();
   const isSecret = S.mode === 'secret';
@@ -5533,7 +6121,7 @@ async function startBattle() {
   if (S.mode === 'none' || !S.b.length) { flash('请先在征战选择关卡'); showScreen('campaign'); return false; }
   if (teamStar() > starCap()) { flash(`星力超限：${teamStar()}/${starCap()}，请下阵高星力武将`); return false; }
   if (teamCount() < needA) { flash(isSecret ? '秘境需要至少 3 名武将' : `请先编满 ${needA} 名武将`); return false; }
-  if (S.mode === 'dungeon' && dungeonLeft() <= 0) { flash('今日副本次数已用完，明日再来'); return false; }
+  if (S.mode === 'dungeon' && dungeonLeft(S.dungeonData && S.dungeonData.id) <= 0) { flash('该副本今日次数已用完，明日再来'); return false; }
   if (isTrial) {
     const err = trialRuleError(S.a, S.trialData);
     if (err) { flash(err); return false; }
@@ -5630,18 +6218,7 @@ async function startBattle() {
     body.player_buffs = S.secret.buffs || [];
     body.player_specials = (S.secret.relics || []).map(r => r.effect).filter(Boolean);
   }
-  const pp = {};
-  teamA.forEach(n => {
-    const p = S.unitProgress[n];
-    if (!p) return;
-    const q = { ...p };
-    if (p.skillBook) q.skillBook = skillBookInfo(p.skillBook);
-    if (p.tacticBook) q.tacticBook = tacticBookInfo(p.tacticBook);
-    if (p.artifact) { q.artifact = p.artifact; q.artifactLv = artifactLevel(p.artifact); }
-    if (p.relic && S.relics[p.relic]) q.relic = S.relics[p.relic];
-    if (p.sigils && p.sigils.length) q.sigils = p.sigils.map(s => ({ name: s.name, stats: s.stats, special: s.special || null }));
-    pp[n] = q;
-  });
+  const pp = buildPlayerProgress(teamA);
   if (Object.keys(pp).length) body.player_progress = pp;
   $('#status').textContent = '结算中…';
   let data;
@@ -5656,7 +6233,7 @@ async function startBattle() {
     return false;
   }
   if (data.error) { flash(data.error); return false; }
-  if (S.mode === 'dungeon') useDungeonAttempt();
+  if (S.mode === 'dungeon') useDungeonAttempt(S.dungeonData && S.dungeonData.id);
   S.session = data.session;
   S.battleStats = {};
   S.battleDetail = {};
@@ -5670,6 +6247,7 @@ async function startBattle() {
   S.ending = false;
   S.lastRound = 0;
   document.body.classList.add('in-battle');
+  try { AudioSys.setMode('battle'); AudioSys.play('drum'); } catch (e) { /* ignore */ }
   ['homeScreen', 'recruitScreen', 'shopScreen', 'towerScreen', 'dungeonScreen', 'secretScreen', 'ancientScreen', 'seasonScreen', 'setup'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
@@ -5951,6 +6529,7 @@ function handleEvent(ev) {
         spawnFx(src, 'cast-ring', 380);
       }
       log(`${ev.unit} 使用 ${ev.skill}`, 's');
+      try { AudioSys.play('cast', { pan: src && src.dataset.side === '1' ? 0.3 : -0.3 }); } catch (e) { /* ignore */ }
       break;
     }
     case 'damage': {
@@ -5968,6 +6547,11 @@ function handleEvent(ev) {
         if (window.HeroShow) HeroShow.hit(ev.src, dst, { crit: ev.crit, dmg: R(ev.dmg) });
       }
       const dl = skillTypeLabel(ev.src, ev.skill);
+      try {
+        if (ev.crit) AudioSys.play('crit', { pan: ev.dst_side === 1 ? 0.25 : -0.25 });
+        else if (R(ev.dmg) >= 600) AudioSys.play('hit', { pan: ev.dst_side === 1 ? 0.25 : -0.25 });
+        else AudioSys.play('slash', { pan: ev.dst_side === 1 ? 0.25 : -0.25 });
+      } catch (e) { /* ignore */ }
       recordDamage(ev.src, ev.src_side, ev.dst, ev.dst_side, R(ev.dmg), dl, ev.crit);
       bumpStat(ev.src, ev.src_side, 'out', R(ev.dmg));
       bumpStat(ev.dst, ev.dst_side, 'taken', R(ev.dmg));
@@ -5986,6 +6570,7 @@ function handleEvent(ev) {
       bumpStat(ev.src, ev.src_side, 'out', R(ev.dmg));
       bumpStat(ev.dst, ev.dst_side, 'taken', R(ev.dmg));
       log(`${ev.src} → ${ev.dst} 真实伤害 ${R(ev.dmg)}`, 'd');
+      try { AudioSys.play('slash', { pan: ev.dst_side === 1 ? 0.25 : -0.25 }); } catch (e) { /* ignore */ }
       break;
     }
     case 'dot_damage': {
@@ -6015,6 +6600,7 @@ function handleEvent(ev) {
       recordHeal(ev.src, ev.src_side, R(ev.amount), ev.skill ? skillTypeLabel(ev.src, ev.skill) : '持续回复/被动');
       bumpStat(ev.src, ev.src_side, 'heal', R(ev.amount));
       log(`${ev.src} 治疗 ${ev.dst} +${R(ev.amount)}`, 'h');
+      try { AudioSys.play('heal', { pan: ev.dst_side === 1 ? 0.3 : -0.3 }); } catch (e) { /* ignore */ }
       break;
     }
     case 'skip':
@@ -6047,6 +6633,7 @@ function handleEvent(ev) {
         cardFx(src, 'fx-death', 620);
         spawnFx(src, 'burst', 460);
         if (window.HeroShow) HeroShow.death(ev.unit, src);
+        try { AudioSys.play('death', { pan: src.dataset.side === '1' ? 0.3 : -0.3 }); } catch (e) { /* ignore */ }
       }
       log(`${ev.unit} 阵亡`, 'k');
       break;
@@ -6400,7 +6987,7 @@ function showResult(data) {
     const t = S.trialData;
     if (data.winner === 0) {
       const first = !S.trialState.done[t.id];
-      addReward(t.reward);
+      if (first) addReward(t.reward);
       S.trialState.done[t.id] = true;
       saveTrialState();
       S.achieve.stats.trials = (S.achieve.stats.trials || 0) + 1;
@@ -6674,6 +7261,8 @@ function showResult(data) {
   if (nbtn && S.mode === 'worldboss') { nbtn.hidden = false; nbtn.textContent = '再战首领'; }
   $('#resultTitle').classList.toggle('lose', data.winner === 1);
   AudioSys.play(data.winner === 0 ? 'win' : 'lose');
+  // 结算时把战斗曲淡回主城曲，胜利/失败音更清楚，不带战鼓底噪
+  setTimeout(() => { try { AudioSys.setMode('home'); } catch (e) { /* ignore */ } }, 900);
   $('#overlay').hidden = false;
   updateBattleButtons();
   if (data.winner === 0 && S.mode === 'level' && lv) chapterBattleResult(lv, teamActive());

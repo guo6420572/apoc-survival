@@ -3421,3 +3421,59 @@ button{touch-action:manipulation}
 .fxlayer.heal-ring::before{border-color:rgba(120,220,170,.34)!important;border-width:1px!important;inset:13px!important}
 @keyframes fxRing{from{opacity:.34;transform:scale(.42)}to{opacity:0;transform:scale(.92)}}
 .fxlayer.burn::before{background:radial-gradient(circle at 50% 82%,rgba(255,120,60,.32),transparent 62%)!important}
+
+/* ==== 多套编队预设（2026-12-03） ==== */
+.team-presets{display:flex;gap:5px;margin:2px 0 8px;overflow-x:auto;padding-bottom:2px}
+.team-preset{flex:1 0 56px;min-height:30px;padding:4px 6px;border-radius:6px;cursor:pointer;
+  border:1px solid rgba(195,164,104,.28);background:rgba(10,16,14,.7);color:#b9ae94;
+  font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-preset.active{border-color:rgba(227,194,125,.75);background:linear-gradient(180deg,rgba(90,71,40,.9),rgba(45,35,20,.95));color:#f4e8c8;box-shadow:inset 0 0 0 1px rgba(227,194,125,.25)}
+
+/* ==== 三路会战（2026-12-03） ==== */
+.lanes-note{font-size:12px;color:#a69c8b;margin:6px 2px 10px;line-height:1.65}
+.lanes-teams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.lane-team{border:1px solid rgba(195,164,104,.26);border-radius:8px;padding:7px 8px;background:rgba(10,16,14,.66);font-size:11.5px;line-height:1.45}
+.lane-team b{display:block;color:#e9dec2;font-size:12.5px;margin-bottom:2px}
+.lane-team span{color:#a69c8b}
+.lane-team.bad{border-color:rgba(194,90,77,.45)}
+.lane-team .mini{margin-top:4px;padding:2px 8px;min-height:24px;font-size:11px}
+.lanes-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.lane-card{border:1px solid rgba(195,164,104,.24);border-radius:8px;padding:8px;background:linear-gradient(180deg,rgba(17,22,29,.92),rgba(8,12,10,.94));font-size:11.5px}
+.lane-card.bad{opacity:.6}
+.lc-head{display:flex;justify-content:space-between;gap:4px;margin-bottom:6px;color:#e9dec2}
+.lc-head span{color:#a69c8b;font-size:10.5px}
+.lc-enemies{display:flex;flex-wrap:wrap;gap:3px}
+.lc-enemies span{border:1px solid rgba(195,164,104,.2);border-radius:4px;padding:1px 4px;color:#c7bca2;font-size:10px}
+.lc-state{margin-top:6px;color:#8fbf99;font-size:10.5px}
+.lane-card.bad .lc-state{color:#e08a7a}
+.lanes-result{margin-top:12px}
+.lane-sum{font-size:13px;color:#e9dec2;margin-bottom:6px}
+.lane-row{display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px dashed rgba(195,164,104,.14);font-size:12px}
+.lane-row span{flex:1;color:#c7bca2}
+.lane-row b{font-size:13px}
+.lane-row.win b{color:#8ee0a8}
+.lane-row.lose b{color:#ff9b8d}
+.lane-row em{font-style:normal;color:#8b8272;font-size:10.5px}
+.lane-reward{margin-top:8px;font-size:12px;color:#e3c27d}
+.lane-wait{color:#a69c8b;font-size:12px;padding:8px 2px}
+@media(max-width:560px){.lanes-teams,.lanes-list{grid-template-columns:1fr}}
+
+/* ==== 剧情章节抉择（2026-12-03） ==== */
+.story-choice{z-index:120}
+.sc-box{max-width:430px}
+.sc-title{font-size:12px;color:#a69c8b;text-align:center;margin-bottom:8px}
+.sc-note{font-size:12.5px;color:#c7bca2;line-height:1.7;margin:4px 0 12px}
+.sc-opts{display:grid;grid-template-columns:1fr;gap:8px}
+.sc-opt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;
+  border:1px solid rgba(195,164,104,.35);border-radius:9px;padding:10px 12px;cursor:pointer;
+  background:linear-gradient(180deg,rgba(24,33,29,.95),rgba(9,14,12,.96));color:#e9dec2}
+.sc-opt:hover{border-color:rgba(227,194,125,.7)}
+.sc-opt b{font-size:14px;letter-spacing:1px}
+.sc-opt span{font-size:11.5px;color:#a69c8b}
+.sc-opt em{font-style:normal;font-size:12px;color:#e3c27d}
+
+/* ==== 试炼规则 / 秘境凶险节点（2026-12-03） ==== */
+.tc-rule-extra{font-size:11px;color:#e3c27d;margin-top:3px;line-height:1.5}
+.tc-rule-extra.boss{color:#ff9b8d}
+.sm-node.risk{border-color:rgba(194,90,77,.55)}
+.sm-node.risk i{color:#ff9b8d}

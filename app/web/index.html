@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#07090c">
 <title>三国 · 将星录</title>
-<link rel="stylesheet" href="/style.css?v=20261202ui17">
+<link rel="stylesheet" href="/style.css?v=20261203n">
 </head>
 <body>
 <div id="app">
@@ -49,9 +49,10 @@
       <button data-go="dungeon"><i class="tile-ico" data-ch="副"></i><span class="tile-txt"><b>副本</b><em>材料产出</em></span></button>
       <button data-go="secret"><i class="tile-ico" data-ch="秘"></i><span class="tile-txt"><b>秘境</b><em>随机构筑</em></span></button>
     </div>
-    <button id="homeMore" class="home-more" type="button">更多玩法（14）</button>
+    <button id="homeMore" class="home-more" type="button">更多玩法（15）</button>
     <div id="cityMore" class="city-secondary home-tiles" hidden>
       <button data-go="ancient"><i class="tile-ico" data-ch="古"></i><span class="tile-txt"><b>上古</b><em>神兽神兵</em></span></button>
+      <button data-go="lanes"><i class="tile-ico" data-ch="路"></i><span class="tile-txt"><b>三路会战</b><em>三队同征</em></span></button>
       <button data-go="trial"><i class="tile-ico" data-ch="炼"></i><span class="tile-txt"><b>试炼</b><em>每日轮换</em></span></button>
       <button data-go="worldboss"><i class="tile-ico" data-ch="伐"></i><span class="tile-txt"><b>世界首领</b><em>每日伤害</em></span></button>
       <button data-go="expedition"><i class="tile-ico" data-ch="遣"></i><span class="tile-txt"><b>内政</b><em>挂机派遣</em></span></button>
@@ -142,6 +143,19 @@
     </div>
     <div id="trialInfo" class="tower-info"></div>
     <div id="trialList" class="trial-grid"></div>
+  </section>
+
+  <section id="lanesScreen" class="screen-page" hidden>
+    <div class="page-head">
+      <div class="ph-title"><span class="ph-kicker">三队同征</span><h2>三路会战</h2></div>
+      <button data-back class="ph-back">‹ 返回主城</button>
+    </div>
+    <div id="lanesLeft" class="tower-info"></div>
+    <p class="lanes-note">用「第 1~3 队」编队预设分别迎战左中右三路。三路依次结算，按胜场发奖；每日 3 次，每次 30 体力。</p>
+    <div id="lanesTeams" class="lanes-teams"></div>
+    <div id="lanesLanes" class="lanes-list"></div>
+    <button id="lanesStart" class="start">开始三路会战（30 体力）</button>
+    <div id="lanesResult" class="lanes-result"></div>
   </section>
 
   <section id="survivalScreen" class="screen-page" hidden>
@@ -305,6 +319,7 @@
 
     <div class="panel teams" id="formationPanel">
       <div id="formationLevel" class="formation-level">未选择关卡 · 请先前往征战</div>
+      <div id="teamPresets" class="team-presets"></div>
       <div class="team-head">
         <h2>我军 <span id="acount">0/5</span> <span id="starcount" class="star-cost">星力 0/10</span></h2>
         <button id="clearA" class="mini">清空</button>
@@ -495,7 +510,7 @@
     </div>
     <input id="importFile" type="file" accept="application/json,.json" hidden>
     <div class="bmenu-actions"><button id="clearSave" class="ghost">清空本地存档</button></div>
-    <div class="build-tag">构建 v20261202ui8 · 塔扫荡不越关</div>
+    <div class="build-tag">构建 v20261203n · 三路会战 / 奖励强化</div>
   </div>
 </div>
 
@@ -621,8 +636,8 @@
 <script src="/story_data.js?v=20261127st2"></script>
 <script src="/hero_show_data.js?v=20261123z14"></script>
 <script src="/hero_show.js?v=20261127z15"></script>
-<script src="/meta.js?v=20261202ui6"></script>
-<script src="/app.js?v=20261202ui8s3"></script>
+<script src="/meta.js?v=20261203n"></script>
+<script src="/app.js?v=20261203n"></script>
 <script>
 /* 自动更新：后台标签页发现 app.js 版本变化时静默刷新，避免长期挂着的旧页面继续用旧逻辑 */
 (function () {
