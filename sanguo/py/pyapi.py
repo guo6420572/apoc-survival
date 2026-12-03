@@ -895,6 +895,24 @@ def _trial_enemy_pool(rng):
     return names
 
 
+# 每日试炼战场规则：双方同时生效，改变组队与打法
+TRIAL_RULES = [
+    {'id': 'fog', 'name': '大雾', 'desc': '双方命中 -15%，闪避 +10%',
+     'eff': {'effect_hit': -0.15, 'dodge': 0.10}},
+    {'id': 'blood', 'name': '血战', 'desc': '双方攻击 +20%，治疗 -30%',
+     'eff': {'atk': 0.20, 'heal': -0.30}},
+    {'id': 'iron', 'name': '坚壁', 'desc': '双方减伤 +15%，速度 -10%',
+     'eff': {'dr': 0.15, 'speed': -0.10}},
+    {'id': 'noheal', 'name': '禁疗', 'desc': '双方治疗 -60%，输出 +10%',
+     'eff': {'heal': -0.60, 'atk': 0.10}},
+    {'id': 'gale', 'name': '疾风', 'desc': '双方速度 +20%，暴击 +5%',
+     'eff': {'speed': 0.20, 'crit': 0.05}},
+    {'id': 'strat', 'name': '奇谋', 'desc': '双方策略伤害 +15%，减伤 -5%',
+     'eff': {'strategy_dmg': 0.15, 'dr': -0.05}},
+]
+TRIAL_BOSS_POOL = ['rage', 'regen', 'counter', 'survive', 'stun', 'chase', 'dr5']
+
+
 def _mk_trial(tid, name, desc, size, req, level, bt, aw, equip, reward, rng):
     names = _trial_enemy_pool(rng)[:size]
     cfg = {'level': level, 'bt': bt, 'aw': aw, 'equip': equip}
@@ -916,20 +934,35 @@ def trials_for_today():
         _mk_trial('d1', '阵列试炼', f'至少 3 名「{fac}」阵营武将', 5,
                   {'type': 'faction', 'label': f'至少 3 名{fac}阵营', 'value': fac, 'min': 3},
                   25, 1, 1, 0,
-                  {'铜钱': 8000, '兵书': 20, '将魂': 5}, rng),
+                  {'铜钱': 14000, '兵书': 35, '将魂': 10, '神器碎片': 2}, rng),
         _mk_trial('d2', '兵种试炼', f'至少 3 名「{troop}」兵种武将，4 人上阵', 4,
                   {'type': 'troop', 'label': f'至少 3 名{troop}', 'value': troop, 'min': 3},
                   35, 2, 2, 0,
-                  {'铜钱': 12000, '塔币': 150, '魂石': 5}, rng),
+                  {'铜钱': 20000, '塔币': 260, '魂石': 10, '神器碎片': 3}, rng),
         _mk_trial('d3', '精英试炼', '3 人精英队，无阵容限制', 3, None,
                   50, 3, 3, 1,
-                  {'铜钱': 18000, '将魂': 12, '图纸': 3}, rng),
+                  {'铜钱': 30000, '将魂': 22, '图纸': 5, '神器碎片': 5}, rng),
     ]
     week_start = day - datetime.timedelta(days=day.weekday())
     wrng = random.Random(week_start.toordinal() * 104729 + 31)
     weekly = _mk_trial('weekly', '周常·群雄围猎', '本周高难挑战：5 人主力', 5, None,
                        75, 5, 5, 1,
-                       {'招贤令': 5, '金符': 3, '神兵': 5, '铜钱': 50000, '塔币': 500}, wrng)
+                       {'招贤令': 8, '金符': 5, '神兵': 8, '铜钱': 80000, '塔币': 800, '神器碎片': 10, '试炼虎符': 1}, wrng)
+    # 每日规则：三场日常共享；周常首领带专属机制
+    rule = rng.choice(TRIAL_RULES)
+    for t in daily:
+        t['rule'] = {'name': rule['name'], 'desc': rule['desc']}
+        t['player_buffs'] = [{'effect': dict(rule['eff'])}]
+        t['enemy_buffs'] = [{'effect': dict(rule['eff'])}]
+    picks = list(TRIAL_BOSS_POOL)
+    wrng.shuffle(picks)
+    boss_effs = picks[:2]
+    weekly['boss'] = {
+        'name': '群雄首领',
+        'desc': '首领机制：' + '、'.join(BOND_EFFECTS[e][0] for e in boss_effs),
+        'effects': boss_effs,
+    }
+    weekly['enemy_specials'] = boss_effs
     data = {'date': key, 'week': week_start.isoformat(), 'trials': daily, 'weekly': weekly}
     _TRIAL_CACHE.update(date=key, data=data)
     return data
@@ -1019,6 +1052,10 @@ SECRET_RELICS = [
     {'id': 'r_thunder', 'name': '震雷珠', 'desc': '普攻有 12% 概率眩晕目标 1 回合', 'effect': 'stun'},
     {'id': 'r_book', 'name': '兵书残卷', 'desc': '每回合战法伤害 +6%，最高 +30%', 'effect': 'strat_ramp'},
     {'id': 'r_oath', 'name': '同袍令牌', 'desc': '友军阵亡时，存活友军立即反击一次', 'effect': 'revenge'},
+    {'id': 'r_shadow', 'name': '疾影符', 'desc': '全体闪避 +10%', 'effect': 'dodge'},
+    {'id': 'r_pierce', 'name': '破甲符', 'desc': '全体攻击穿透 +12%', 'effect': 'pen'},
+    {'id': 'r_plan', 'name': '运筹符', 'desc': '每回合战法伤害 +8%，最高 +40%', 'effect': 'strat_ramp'},
+    {'id': 'r_chance', 'name': '随机应变符', 'desc': '每回合开始随机获得攻击或命中增益', 'effect': 'round_buff'},
 ]
 
 
@@ -1063,6 +1100,8 @@ for floor in range(1, 11):
     reward = {'秘境币': 100 + 50 * floor, '铜钱': 500 + 100 * floor}
     if floor == 10:
         reward['上古钥匙'] = 1
+        reward['神器碎片'] = 8
+        reward['秘境玄珠'] = 1
     elite_cfg = dict(cfg)
     elite_cfg['level'] = min(100, cfg['level'] + 6)
     elite_cfg['bt'] = min(5, cfg['bt'] + 1)
@@ -1075,6 +1114,13 @@ for floor in range(1, 11):
         {'type': 'elite', 'name': '精英战', 'desc': '等级 +6、突破/觉醒 +1，奖励 +50%',
          'enemies': list(enemies), 'config': elite_cfg, 'reward': elite_reward},
     ]
+    if floor in (2, 4, 6, 8):
+        risk_cfg = dict(elite_cfg)
+        risk_cfg['level'] = min(100, risk_cfg['level'] + 4)
+        risk_reward = {k: int(v * 2.2) for k, v in reward.items()}
+        nodes.append({'type': 'risk', 'name': '凶险战', 'desc': '5 人强敌，奖励 ×2.2',
+                      'enemies': list(src['enemies'][:5]), 'config': risk_cfg,
+                      'reward': risk_reward})
     for sp in specials:
         if sp == 'shop':
             nodes.append({'type': 'shop', 'name': '秘境商店',
@@ -1200,6 +1246,15 @@ def _battle_start(body):
                 raise ValueError('不满足试炼条件：' + req['label'])
         b = tr['enemies']
         body['enemy_config'] = tr['config']
+        body['player_buffs'] = list(body.get('player_buffs') or []) + list(tr.get('player_buffs') or [])
+        body['enemy_buffs'] = list(body.get('enemy_buffs') or []) + list(tr.get('enemy_buffs') or [])
+    enemy_bonds = []
+    if trial_id and tr:
+        for i, eff in enumerate(tr.get('enemy_specials') or []):
+            if eff in BOND_EFFECTS:
+                nm, ds = BOND_EFFECTS[eff]
+                enemy_bonds.append({'id': 'trial_boss_%d' % i, 'effect': eff, 'type': 'trial',
+                                    'name': '首领机制', 'effectName': nm, 'effectDesc': ds})
     support = [n for n in (body.get('support') or []) if n in REC and n not in a][:3]
     active_bonds = resolve_bonds(list(a) + support)
     combos = []
@@ -1223,7 +1278,7 @@ def _battle_start(body):
                            progress_a=body.get('player_progress'),
                            buffs_a=body.get('player_buffs'),
                            buffs_b=body.get('enemy_buffs'),
-                           bonds_a=active_bonds, combos_a=combos)
+                           bonds_a=active_bonds, bonds_b=enemy_bonds, combos_a=combos)
     if len(SESSIONS) > 64:
         SESSIONS.clear()
     sid = _uuid.uuid4().hex
