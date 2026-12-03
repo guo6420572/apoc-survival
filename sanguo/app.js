@@ -3025,7 +3025,7 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 /* 音频：真实中式配乐（古筝/战鼓/箫）+ 物理建模音效（拨弦/噪声/铜锣/战鼓），非机械振荡器 */
 const AudioSys = (() => {
-  const TRACK = { home: '/audio/bgm_home.mp3?v=ui18', battle: '/audio/bgm_battle.mp3?v=ui18' };
+  const TRACK = { home: 'assets/audio/bgm_home.mp3?v=ui18', battle: 'assets/audio/bgm_battle.mp3?v=ui18' };
   const MIN_GAP = { click: 40, slash: 42, hit: 55, crit: 130, cast: 70, heal: 90, drum: 400, coin: 60 };
   let ctx = null, master = null, bgmBus = null, sfxBus = null, revSend = null, rev = null;
   let bgmVol = 0.6, sfxVol = 0.8, ready = false, started = false, muted = false;
