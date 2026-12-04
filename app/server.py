@@ -1301,6 +1301,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send('not found', 'text/plain; charset=utf-8', 404)
             mime = 'audio/mpeg' if fp.endswith('.mp3') else 'audio/ogg'
             return self._serve_file(fp, mime, CACHE_IMMUTABLE)
+        if path == '/voice/manifest.json':
+            return self._serve_file(os.path.join(HERE, 'voice', 'manifest.json'),
+                                    'application/json; charset=utf-8', static_cache, compress=True)
+        if path.startswith('/voice/') and path.endswith(('.mp3', '.ogg')):
+            fp = os.path.join(HERE, 'voice', os.path.basename(path))
+            if not os.path.exists(fp):
+                return self._send('not found', 'text/plain; charset=utf-8', 404)
+            mime = 'audio/mpeg' if fp.endswith('.mp3') else 'audio/ogg'
+            return self._serve_file(fp, mime, self._static_cache(p.query))
         if path.startswith('/fx/') and path.endswith('.png'):
             fp = os.path.join(WEB, 'fx', os.path.basename(path))
             if not os.path.exists(fp):

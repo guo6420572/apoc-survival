@@ -198,7 +198,7 @@ function itemDesc(type, key) {
 const S = {
   units: [], by: {}, a: [], b: [], target: 'a',
   faction: '全部', rarity: '全部', q: '',
-  speed: 2, battle: null, playing: false, skip: false, cards: new Map(), battleStats: {}, battleDetail: {},
+  speed: 1, battle: null, playing: false, skip: false, cards: new Map(), battleStats: {}, battleDetail: {},
   combos: [], comboUsed: false, unitsState: [],
   config: { level: 1, bt: 0, aw: 0, equip: 0 },
   mode: 'none', levelId: null, levelData: null, levels: [], bLocked: false,
@@ -3348,6 +3348,109 @@ const AudioSys = (() => {
     }
   }
 
+  // ---- 角色语音：游卡原声（死亡 + 技能句），按角色名读取 voice/manifest.json ----
+  const VOICE_MANIFEST = '/voice/manifest.json?v=20261204mp3';
+  let voiceMap = null, voiceLoading = false, voiceNow = null;
+  const voiceBufs = {}, voicePending = {}, voiceLast = {};
+
+  function loadVoices() {
+    if (voiceMap || voiceLoading) return;
+    voiceLoading = true;
+    fetch(VOICE_MANIFEST)
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { voiceMap = (j && j.units) || {}; })
+      .catch(() => { voiceMap = {}; })
+      .then(() => { voiceLoading = false; });
+  }
+
+  // 技能句按顺序对应 战法/奇谋/特色，其余归为“语音”
+  function voiceLines(unit) {
+    const u = voiceMap && voiceMap[unit];
+    if (!u) return [];
+    const keys = u.skills ? Object.keys(u.skills) : [];
+    const out = [];
+    if (u.death) out.push({ slot: '死亡', label: '死亡', file: u.death, orig: '死亡' });
+    keys.forEach((k, i) => {
+      const slot = i === 0 ? '战法' : i === 1 ? '奇谋' : i === 2 ? '特色' : '语音';
+      out.push({ slot, label: '技能' + (i + 1), file: u.skills[k], orig: k });
+    });
+    return out;
+  }
+
+  function voiceFile(unit, slot) {
+    const lines = voiceLines(unit);
+    if (!lines.length) return null;
+    const hit = lines.find(l => l.slot === slot);
+    const pick = hit || (slot === '死亡' ? null : lines[0]);
+    return pick && pick.file;
+  }
+
+  function stopVoice() {
+    if (!voiceNow) return;
+    const v = voiceNow; voiceNow = null;
+    try {
+      v.gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.015);
+      v.src.stop(ctx.currentTime + 0.06);
+    } catch (e) { /* ignore */ }
+  }
+
+  function startVoice(file, opt) {
+    const key = '/voice/' + encodeURIComponent(file);
+    const fire = (buf) => {
+      if (!buf || !ctx || ctx.state !== 'running') return;
+      stopVoice();
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const g = ctx.createGain(); g.gain.value = 1.6;
+      let n = g;
+      if (ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner();
+        p.pan.value = opt && opt.pan !== undefined ? opt.pan : 0;
+        g.connect(p); n = p;
+      }
+      n.connect(sfxBus);
+      voiceNow = { src, gain: g };
+      src.onended = () => { if (voiceNow && voiceNow.src === src) voiceNow = null; };
+      src.start();
+    };
+    if (voiceBufs[key]) return fire(voiceBufs[key]);
+    if (voicePending[key]) return voicePending[key].then(fire);
+    voicePending[key] = fetch(key)
+      .then(r => r.ok ? r.arrayBuffer() : null)
+      .then(ab => ab ? new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)) : null)
+      .then(b => { if (b) voiceBufs[key] = b; return b; })
+      .catch(() => null)
+      .then(b => { voicePending[key] = null; fire(b); });
+  }
+
+  function voice(unit, slot, opt) {
+    if (!ctx) ensure();
+    if (!ctx) return;
+    // 首次点击时上下文可能还在 resume，稍后重试一次，避免第一次试听没声音
+    if (ctx.state === 'suspended') {
+      try { ctx.resume(); } catch (e) { /* ignore */ }
+      const o0 = opt || {};
+      if (!o0._retry) {
+        const o2 = Object.assign({}, o0, { _retry: 1 });
+        setTimeout(() => { try { voice(unit, slot, o2); } catch (e) { /* ignore */ } }, 220);
+      }
+      return;
+    }
+    if (ctx.state !== 'running') return;
+    loadVoices();
+    const o = opt || {};
+    const file = o.file || voiceFile(unit, slot);
+    if (!file) return;
+    const now = ctx.currentTime * 1000;
+    const gap = slot === '死亡' ? 1200 : 5000;
+    if (!o.preview && voiceLast[unit] && now - voiceLast[unit] < gap) return;
+    // 同一时刻只放一条；死亡语音可打断普通台词
+    if (!o.preview && voiceNow) {
+      if (slot === '死亡') stopVoice(); else return;
+    }
+    voiceLast[unit] = now;
+    startVoice(file, o);
+  }
+
   function setBgm(v) {
     bgmVol = Math.max(0, Math.min(100, v)) / 100;
     if (bgmBus && ctx) bgmBus.gain.setTargetAtTime(bgmVol * 0.62, ctx.currentTime, 0.08);
@@ -3369,8 +3472,8 @@ const AudioSys = (() => {
     if (started && curMode && !active) start(curMode, 1.2);
     sync();
   }
-  return { unlock, play, setMode, mode: setMode, setBgm, setSfx, suspend, resume, getCtx: () => ctx,
-    debug: () => ({ mode: curMode, playing: !!active, loaded: Object.keys(bufs), state: ctx && ctx.state, bgm: bgmVol, sfx: sfxVol, live }) };
+  return { unlock, play, voice, voiceLines, loadVoices, setMode, mode: setMode, setBgm, setSfx, suspend, resume, getCtx: () => ctx,
+    debug: () => ({ mode: curMode, playing: !!active, loaded: Object.keys(bufs), voices: voiceMap ? Object.keys(voiceMap).length : (voiceLoading ? 'loading' : 0), state: ctx && ctx.state, bgm: bgmVol, sfx: sfxVol, live }) };
 })();
 window.AudioSys = AudioSys;
 
@@ -5001,6 +5104,7 @@ function openDetail(name) {
   const ownedNow = S.owned.includes(name);
   $('#detailActions').innerHTML = `<button class="start mini" onclick="growthFromDetail('${esc(name)}')">前往养成</button>
     <button class="ghost mini" onclick="teamFromDetail('${esc(name)}')">编入我军</button>
+    ${(window.AudioSys && AudioSys.voiceLines(name).length) ? `<button class="ghost mini" onclick="previewVoice('${esc(name)}','战法')" title="试听角色语音">语音试听</button>` : ''}
     <button class="ghost mini" onclick="openBag()">背包</button>
     ${ownedNow ? `<button class="ghost mini" onclick="decomposeUnit('${esc(name)}')">分解</button>` : ''}`;
   renderDetailSlots(name);
@@ -5012,10 +5116,13 @@ function openDetail(name) {
   const bioText = u.bio || '暂无传记。';
   const bioCmt = u.comment || '';
   renderDetailAffinity(name);
+  const vlines = (window.AudioSys && AudioSys.voiceLines) ? AudioSys.voiceLines(name) : [];
   $('#detailBio').innerHTML = `<div class="dl">人物传记</div>
     <div class="bio-text">${esc(bioText)}</div>
     ${bioCmt ? `<div class="bio-comment">「${esc(bioCmt)}」</div>` : ''}
-    <div class="bio-line">语音 0 / 5 · 出战、突破、觉醒可解锁</div>`;
+    <div class="bio-line">语音 ${vlines.length} 条${vlines.length ? ' · 点击试听' : ' · 暂无语音'}</div>
+    ${vlines.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${vlines.map(l =>
+      `<button class="chip" title="${esc(l.orig)}" onclick="previewVoice('${esc(name)}','${l.slot}')">${l.label}</button>`).join('')}</div>` : ''}`;
   const order = ['普攻', '战法', '奇谋', '被动', '特色'];
   $('#detailSkills').innerHTML = '<div class="dl">技能</div>' + order.filter(t => u.skills && u.skills[t]).map(t => {
     const sk = u.skills[t];
@@ -5590,6 +5697,7 @@ function setupSettings() {
 function bind() {
   AudioSys.setBgm(+(localStorage.getItem('sg_bgm') || 60));
   AudioSys.setSfx(+(localStorage.getItem('sg_sfx') || 80));
+  try { AudioSys.loadVoices(); } catch (e) { /* ignore */ }
   document.addEventListener('pointerdown', (e) => {
     AudioSys.unlock();
     if (e.target.closest && e.target.closest('button')) AudioSys.play('click');
@@ -6247,7 +6355,11 @@ async function startBattle() {
   S.ending = false;
   S.lastRound = 0;
   document.body.classList.add('in-battle');
-  try { AudioSys.setMode('battle'); AudioSys.play('drum'); } catch (e) { /* ignore */ }
+  try {
+    AudioSys.setMode('battle'); AudioSys.play('drum');
+    // 开战亮一嗓：首位出战武将，保证每场都能听到角色语音
+    if (teamA.length) setTimeout(() => { try { AudioSys.voice(teamA[0], '战法', { pan: -0.2 }); } catch (e) { /* ignore */ } }, 1200);
+  } catch (e) { /* ignore */ }
   ['homeScreen', 'recruitScreen', 'shopScreen', 'towerScreen', 'dungeonScreen', 'secretScreen', 'ancientScreen', 'seasonScreen', 'setup'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
@@ -6421,6 +6533,21 @@ function skillTypeLabel(owner, skill) {
   return skill || '其他';
 }
 
+function skillSlotOf(owner, skill) {
+  const u = S.by[owner];
+  if (u && u.skills) {
+    for (const t of ['战法', '奇谋', '特色', '被动', '普攻']) {
+      const sk = u.skills[t];
+      if (sk && sk.name === skill) return t;
+    }
+  }
+  return '';
+}
+
+function previewVoice(name, slot) {
+  try { AudioSys.voice(name, slot, { preview: true, pan: 0 }); } catch (e) { /* ignore */ }
+}
+
 function recordDamage(src, srcSide, dst, dstSide, dmg, label, crit) {
   if (!dmg || dmg <= 0) return;
   const a = detailEntry(src, srcSide);
@@ -6530,6 +6657,12 @@ function handleEvent(ev) {
       }
       log(`${ev.unit} 使用 ${ev.skill}`, 's');
       try { AudioSys.play('cast', { pan: src && src.dataset.side === '1' ? 0.3 : -0.3 }); } catch (e) { /* ignore */ }
+      try {
+        const slot = skillSlotOf(ev.unit, ev.skill);
+        if (slot === '战法' || slot === '奇谋' || slot === '特色') {
+          AudioSys.voice(ev.unit, slot, { pan: src && src.dataset.side === '1' ? 0.3 : -0.3 });
+        }
+      } catch (e) { /* ignore */ }
       break;
     }
     case 'damage': {
@@ -6634,6 +6767,7 @@ function handleEvent(ev) {
         spawnFx(src, 'burst', 460);
         if (window.HeroShow) HeroShow.death(ev.unit, src);
         try { AudioSys.play('death', { pan: src.dataset.side === '1' ? 0.3 : -0.3 }); } catch (e) { /* ignore */ }
+        try { AudioSys.voice(ev.unit, '死亡', { pan: src.dataset.side === '1' ? 0.3 : -0.3 }); } catch (e) { /* ignore */ }
       }
       log(`${ev.unit} 阵亡`, 'k');
       break;
@@ -6728,7 +6862,7 @@ async function animateEvents(events) {
   for (const ev of events || []) {
     handleEvent(ev);
     if (!S.skip) {
-      const base = ev.kind === 'action' ? 180 : (ev.kind === 'damage' || ev.kind === 'heal' ? 90 : 55);
+      const base = ev.kind === 'action' ? 210 : (ev.kind === 'damage' || ev.kind === 'heal' ? 110 : 65);
       await sleep(base / S.speed);
     }
   }
@@ -6842,7 +6976,7 @@ async function runLoop() {
       const data = await doStep(!S.manual);
       if (!data || !S.playing || data.done || data.prompt) break;
       if (S.stepOnce) { S.stepOnce = false; S.paused = true; break; }
-      await sleep(110 / S.speed);
+      await sleep(130 / S.speed);
     }
   } catch (e) {
     if (!S.ending) {
