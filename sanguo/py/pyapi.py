@@ -1316,15 +1316,15 @@ SESSIONS = {}
 def _battle_start(body):
     a = body.get('a') or []
     b = body.get('b') or []
-    if not 3 <= len(a) <= 8 or not 3 <= len(b) <= 8:
+    if not 1 <= len(a) <= 8 or not 1 <= len(b) <= 8:
         raise ValueError('阵容人数不合法')
     trial_id = body.get('trial_id')
     if trial_id:
         tr = find_trial(str(trial_id))
         if not tr:
             raise ValueError('试炼不存在或已过期')
-        if len(a) != tr['size']:
-            raise ValueError('试炼需要 %d 人上阵' % tr['size'])
+        if len(a) > tr['size']:
+            raise ValueError('试炼最多 %d 人上阵' % tr['size'])
         req = tr.get('req')
         if req:
             key = '阵营' if req['type'] == 'faction' else '兵种'
@@ -1473,8 +1473,8 @@ def handle(path, query, body):
     if path == '/api/battle':
         a = body.get('a') or []
         b = body.get('b') or []
-        if len(a) != 5 or len(b) != 5:
-            return 400, {'error': '双方各需要 5 名武将'}
+        if not 1 <= len(a) <= 8 or not 1 <= len(b) <= 8:
+            return 400, {'error': '阵容人数不合法'}
         try:
             _specs = [e for e in (body.get('player_specials') or [])
                       if isinstance(e, str) and e in BOND_EFFECTS][:8]

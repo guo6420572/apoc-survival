@@ -1065,7 +1065,7 @@ function claimAllWorldBossTiers() {
 function challengeWorldBoss() {
   const d = S.worldBossData;
   if (!d) { flash('世界首领数据载入中'); return; }
-  if (teamCount() < 5) { flash('世界首领需要 5 人编队'); return; }
+  if (teamCount() < 1) { flash('至少上阵 1 名武将'); return; }
   S.mode = 'worldboss';
   S.levelData = null; S.levelId = null;
   S.towerData = null; S.dungeonData = null; S.ancientData = null; S.secretData = null; S.trialData = null;
@@ -1110,8 +1110,8 @@ function renderWorldBoss() {
   }).join('')}</div>`;
   tiers.querySelectorAll('[data-wbtier]').forEach(b => { b.onclick = () => claimWorldBossTier(Number(b.dataset.wbtier)); });
   const wbAll = $('#wbClaimAll'); if (wbAll) wbAll.onclick = claimAllWorldBossTiers;
-  btn.disabled = teamCount() < 5;
-  btn.textContent = teamCount() < 5 ? '需要 5 人编队' : `讨伐 ${d.boss}（体力 10）`;
+  btn.disabled = teamCount() < 1;
+  btn.textContent = teamCount() < 1 ? '至少上阵 1 名武将' : `讨伐 ${d.boss}（体力 10）`;
   btn.onclick = challengeWorldBoss;
 }
 
@@ -1540,7 +1540,8 @@ function renderSupport() {
 function trialRuleError(team, t) {
   if (!t) return '试炼数据缺失';
   team = (team || []).filter(Boolean);
-  if (team.length !== t.size) return `需要 ${t.size} 人上阵`;
+  if (!team.length) return '至少上阵 1 名武将';
+  if (team.length > t.size) return `最多 ${t.size} 人上阵`;
   const req = t.req;
   if (req) {
     const key = req.type === 'faction' ? 'faction' : 'troop';
@@ -1556,11 +1557,8 @@ function modeTeamCap() {
   return 5;
 }
 function modeNeedA() {
-  if (S.mode === 'secret') return 3;
-  if (S.mode === 'ancient') return 8;
-  if (S.mode === 'trial' && S.trialData) return S.trialData.size;
-  if (S.mode === 'personal') return 3;
-  return 5;
+  // 至少 1 人即可开战；上限仍由 modeTeamCap() 控制
+  return 1;
 }
 async function refreshTrials() {
   try {
@@ -2959,22 +2957,22 @@ function sweepEligible(t) {
   if (t.mode === 'dungeon') {
     if (!t.d) return '副本不存在';
     if (!S.clears['dungeon:' + t.d.id]) return '首次通关后可扫荡';
-    if (teamCount() < 5) return '副本需要 5 人编队';
+    if (teamCount() < 1) return '至少上阵 1 名武将';
     if (dungeonLeft(t.d.id) <= 0) return '该副本今日次数已用完';
   }
   if (t.mode === 'ancient') {
     if (!t.d) return '上古阶段不存在';
     if (!S.clears['ancient:' + t.d.id]) return '首次通关后可扫荡';
-    if (teamCount() < 8) return '上古需要 8 人编队';
+    if (teamCount() < 1) return '至少上阵 1 名武将';
   }
   if (t.mode === 'tower') {
     if (towerClearedFloor() < 1) return '先通关至少一层才能扫荡';
     if (!t.data) return '塔层数据载入中，请稍候再试';
-    if (teamCount() < 5) return '将星塔需要 5 人编队';
+    if (teamCount() < 1) return '至少上阵 1 名武将';
   }
   if (t.mode === 'secret') {
     if (!t.floor || t.floor > 10) return '秘境已通关';
-    if (teamCount() < 3) return '秘境需要至少 3 名武将';
+    if (teamCount() < 1) return '至少上阵 1 名武将';
   }
   return '';
 }
@@ -3007,7 +3005,7 @@ function sweepInfo(t, max) {
   }
   if (t.mode === 'ancient') {
     return `首次通关后可扫荡，直接结算奖励。<br>本次可扫荡 <b>${max}</b> ${u}<br>
-      单次：${esc(fmtRewards(t.d.reward || {}))}<br><span class="sweep-note">需 8 人编队。</span>`;
+      单次：${esc(fmtRewards(t.d.reward || {}))}<br><span class="sweep-note">至少上阵 1 名武将即可。</span>`;
   }
   if (t.mode === 'secret') {
     return `从当前路线起自动推进：每层自动选择战斗节点并自动选择祝福；事件/招募/商店/遗物节点不参与扫荡。<br>
@@ -4075,12 +4073,12 @@ function renderSecret() {
   if (!s.active) {
     const fd = (S.secretFloors || [])[0];
     info.innerHTML = `<b>秘境 · 十层分支地图</b><br>
-      带 3 名主力 + 最多 2 名临时招募入场；每层从可连通节点中选择一条路线：战斗、精英、事件、商店、招募、遗物，最终挑战秘境首领。<br>
+      至少 1 名武将即可入场，最多 5 人（含临时招募）；每层从可连通节点中选择一条路线：战斗、精英、事件、商店、招募、遗物，最终挑战秘境首领。<br>
       战斗后三选一祝福（附带诅咒），遗物与临时武将本局有效。<br>第 10 层通关奖励上古钥匙。`;
     bbox.innerHTML = '';
     eb.innerHTML = fd ? (fd.enemies || []).map(n => enemyChip(n)).join('') : '';
-    btn.disabled = teamCount() < 3;
-    btn.textContent = teamCount() < 3 ? '至少需要 3 名武将' : '开始秘境';
+    btn.disabled = teamCount() < 1;
+    btn.textContent = teamCount() < 1 ? '至少上阵 1 名武将' : '开始秘境';
     btn.onclick = startSecret;
     return;
   }
@@ -4166,7 +4164,7 @@ function renderSecret() {
     const back = $('#secretBackNodes');
     if (back) back.onclick = () => { s.node = null; saveSecret(); renderSecret(); };
     eb.innerHTML = (s.node.enemies || []).map(n => enemyChip(n)).join('');
-    btn.disabled = secretTeamA().length < 3;
+    btn.disabled = secretTeamA().length < 1;
     btn.textContent = `挑战${s.node.type === 'boss' ? '秘境首领' : s.node.name}（体力 10）`;
     btn.onclick = challengeSecret;
     return;
@@ -4197,13 +4195,13 @@ function renderSecret() {
 }
 
 function secretTeamA() {
-  const base = (S.a || []).filter(n => S.by[n]).slice(0, 3);
+  const base = (S.a || []).filter(n => S.by[n]).slice(0, 5);
   const temps = ((S.secret && S.secret.temp) || [])
     .filter(n => S.by[n] && !base.includes(n));
   return [...base, ...temps].slice(0, 5);
 }
 function secretTeamNames() {
-  return [...(S.a || []).slice(0, 3), ...((S.secret && S.secret.temp) || []), ...(S.support || [])];
+  return [...(S.a || []).filter(Boolean).slice(0, 5), ...((S.secret && S.secret.temp) || []), ...(S.support || [])];
 }
 function secretActiveBonds() {
   const names = secretTeamNames();
@@ -4286,7 +4284,7 @@ function leaveSecretShop() {
 }
 
 function startSecret() {
-  if (teamCount() < 3) { flash('秘境需要至少 3 名武将'); return; }
+  if (teamCount() < 1) { flash('至少上阵 1 名武将'); return; }
   S.secret = {
     active: true, floor: 1, buffs: [], needBlessing: false, node: null, shopBought: false,
     temp: [], relics: [], used: {},
@@ -5557,7 +5555,7 @@ function renderTeams() {
     btn.textContent = !hasStage ? '前往征战选择关卡'
       : ok ? (S.mode === 'ancient' ? (ancientPhase === 2 ? '二队出战' : '一队出战') : '开始战斗')
       : ruleErr ? ruleErr
-      : `请先编满 ${needA} 名武将`;
+      : '至少上阵 1 名武将';
   }
   const fl = $('#formationLevel');
   if (fl) fl.textContent = S.mode === 'tower' && S.towerData
@@ -5658,9 +5656,14 @@ function smartFormation() {
   const cap = modeTeamCap();
   const enemies = S.b || [];
   const enemyTroops = [...new Set(enemies.map(n => (S.by[n] || {}).troop).filter(Boolean))];
-  const pool = S.units.filter(u => S.owned.includes(u.name) && !enemies.includes(u.name));
-  const picks = [];
-  if (S.mode === 'personal' && S.personalName && pool.some(u => u.name === S.personalName)) {
+  const slots = (S.a || []).slice(0, cap);
+  while (slots.length < cap) slots.push(null);
+  const fixedNames = slots.filter(Boolean);
+  const pool = S.units.filter(u => S.owned.includes(u.name) && !enemies.includes(u.name) &&
+    !(S.support || []).includes(u.name));
+  const picks = fixedNames.slice();
+  if (S.mode === 'personal' && S.personalName && !picks.includes(S.personalName) &&
+      pool.some(u => u.name === S.personalName)) {
     picks.push(S.personalName);
   }
   const picksStar = () => picks.reduce((sum, n) => sum + starOf(n), 0);
@@ -5736,13 +5739,19 @@ function smartFormation() {
   while (picks.length < cap && frontCount < frontTarget && take('front')) frontCount += 1;
   while (picks.length < cap && take('back')) { /* fill back */ }
   while (picks.length < cap && take('any')) { /* fallback */ }
-  S.a = picks.slice(0, cap);
+  const nextA = slots.slice();
+  const fresh = picks.filter(n => !fixedNames.includes(n));
+  for (let i = 0, k = 0; i < cap && k < fresh.length; i++) {
+    if (!nextA[i]) nextA[i] = fresh[k++];
+  }
+  S.a = nextA;
   ensureTeamSlots();
   saveFormation();
   autoSupport();
   renderTeams(); renderPool();
-  const front = picks.filter(n => isFrontTroop(S.by[n] || {})).length;
-  flash(`智能编队：前排${front}/后排${picks.length - front} · 星力 ${picksStar()}/${starCap()}${picks.length < cap ? '（受星力上限限制）' : ''}`);
+  const placed = nextA.filter(Boolean);
+  const front = placed.filter(n => isFrontTroop(S.by[n] || {})).length;
+  flash(`智能编队：前排${front}/后排${placed.length - front} · 星力 ${picksStar()}/${starCap()}${placed.length < cap ? '（受星力上限限制）' : ''}`);
 }
 
 function flash(msg) {
@@ -6423,7 +6432,7 @@ function renderLanesScreen() {
   if ($('#lanesLeft')) $('#lanesLeft').textContent = `今日剩余 ${lanesLeft()}/${LANES_DAILY_CAP} 次 · 最好 ${S.lanes.best || 0}/3 胜`;
   if ($('#lanesTeams')) {
     $('#lanesTeams').innerHTML = teams.map((t, i) => {
-      return `<div class="lane-team${t.a.length < 5 ? ' bad' : ''}"><b>${esc(t.name)}</b><span>${t.a.length}/5 · ${t.a.length ? t.a.map(esc).join('、') : '未编队'}${t.form !== '无' ? ' · ' + esc(t.form) : ''}</span>
+      return `<div class="lane-team${t.a.length < 1 ? ' bad' : ''}"><b>${esc(t.name)}</b><span>${t.a.length}/5 · ${t.a.length ? t.a.map(esc).join('、') : '未编队'}${t.form !== '无' ? ' · ' + esc(t.form) : ''}</span>
         <button class="mini ghost" data-lane-edit="${i}">编队</button></div>`;
     }).join('');
     $('#lanesTeams').querySelectorAll('[data-lane-edit]').forEach(b => {
@@ -6447,8 +6456,8 @@ async function startLanes() {
   syncLanes();
   if (lanesLeft() <= 0) { flash('今日三路会战次数已用完'); return; }
   const teams = laneTeams();
-  const bad = teams.findIndex(t => t.a.length < 5);
-  if (bad >= 0) { flash(`${teams[bad].name}不足 5 人，请先编队`); return; }
+  const bad = teams.findIndex(t => t.a.length < 1);
+  if (bad >= 0) { flash(`${teams[bad].name}至少需要 1 名武将`); return; }
   if (!spendStamina(30)) return;
   S.lanes.used = (S.lanes.used || 0) + 1; saveLanes();
   const data = buildLanes();
@@ -6515,7 +6524,7 @@ async function startBattle() {
   const needA = modeNeedA();
   if (S.mode === 'none' || !S.b.length) { flash('请先在征战选择关卡'); showScreen('campaign'); return false; }
   if (teamStar() > starCap()) { flash(`星力超限：${teamStar()}/${starCap()}，请下阵高星力武将`); return false; }
-  if (teamCount() < needA) { flash(isSecret ? '秘境需要至少 3 名武将' : `请先编满 ${needA} 名武将`); return false; }
+  if (teamCount() < needA) { flash('至少上阵 1 名武将'); return false; }
   if (S.mode === 'dungeon' && dungeonLeft(S.dungeonData && S.dungeonData.id) <= 0) { flash('该副本今日次数已用完，明日再来'); return false; }
   if (isTrial) {
     const err = trialRuleError(S.a, S.trialData);
@@ -6539,8 +6548,8 @@ async function startBattle() {
     teamA = S.a.slice(ph === 2 ? 4 : 0, ph === 2 ? 8 : 4)
       .filter(n => n && S.by[n]);
   } else if (isPersonal) teamA = S.a.slice(0, 3).filter(Boolean);
-  else teamA = S.a.slice(0, needA).filter(Boolean);
-  if (isAncient && teamA.length < 4) { flash('该队至少需要 4 名可出战武将'); return false; }
+  else teamA = S.a.slice(0, modeTeamCap()).filter(Boolean);
+  if (isAncient && teamA.length < 1) { flash('该队至少需要 1 名可出战武将'); return false; }
   const body = { a: teamA, b: S.b, seed: Math.floor(Math.random() * 1e9), level: playerLevel(), bt: 0, aw: 0, equip: 0 };
   const supA = (S.support || []).filter(n => !teamA.includes(n)).slice(0, 3);
   if (supA.length) body.support = supA;
