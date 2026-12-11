@@ -19,18 +19,18 @@ const NEWBIE_REWARDS = [
 ];
 /* 技能书 / 战法书 / 神器 */
 const ARTIFACTS = {
-  '青龙偃月刀': { rarity: '绝世', stats: { atk: 0.08 }, special: 'first_crit', desc: '武圣之刃：首击必定暴击，攻击大幅提升' },
-  '丈八蛇矛': { rarity: '传奇', stats: { crit: 0.06, hp: 0.08 }, special: 'counter', desc: '燕人蛇矛：受击后反击渐强，兵力与暴击提升' },
-  '方天画戟': { rarity: '绝世', stats: { atk: 0.05, crit_dmg: 0.12 }, special: 'kill_action', desc: '飞将之戟：击杀后立刻再次行动' },
-  '八卦阵图': { rarity: '传奇', stats: { dr: 0.06 }, special: 'shield', desc: '八阵图：开战全军获得护盾' },
-  '孙子兵法': { rarity: '绝世', stats: { strategy_dmg: 0.10 }, special: 'strat_ramp', desc: '兵家至圣：策略伤害逐回合提升' },
-  '传国玉玺': { rarity: '传奇', stats: { hp: 0.12 }, special: 'rage', desc: '受命于天：每回合开始回复怒气' },
-  '诸葛连弩': { rarity: '传奇', stats: { speed: 0.06, pen: 0.04 }, special: 'chase', desc: '元戎连弩：普攻有概率追加一击' },
-  '青釭剑': { rarity: '传奇', stats: { crit: 0.08 }, special: 'pen', desc: '削铁如泥：攻击附带穿透' },
-  '古锭刀': { rarity: '精良', stats: { lifesteal: 0.06 }, special: 'drain', desc: '古锭刀：造成伤害时吸取兵力' },
-  '鹤氅': { rarity: '精良', stats: { strategy_dmg: 0.06, dr: 0.03 }, special: 'regen', desc: '仙风鹤氅：每回合回复兵力' },
-  '试炼虎符': { rarity: '传奇', stats: { atk: 0.05, crit: 0.05 }, special: 'rage', desc: '试炼专属：调兵虎符，攻击与暴击提升，每回合回怒' },
-  '秘境玄珠': { rarity: '传奇', stats: { strategy_dmg: 0.08, dr: 0.03 }, special: 'strat_ramp', desc: '秘境专属：玄珠蕴策，策略伤害逐回合提升' },
+  '青龙偃月刀': { rarity: '绝世', stats: { atk: 0.1 }, special: 'first_crit', desc: '武圣之刃：首击必定暴击，暴击伤害+40%；击杀后回复15%兵力。' },
+  '丈八蛇矛': { rarity: '传奇', stats: { crit: 0.08, hp: 0.08 }, special: 'counter', desc: '燕人蛇矛：受击后反击伤害+15%（最多5层）；反击时25%概率恐惧1回合。' },
+  '方天画戟': { rarity: '绝世', stats: { atk: 0.08, crit_dmg: 0.15 }, special: 'kill_action', desc: '飞将之戟：击杀后立即再次行动（每回合1次），并对新目标无视20%防御。' },
+  '八卦阵图': { rarity: '传奇', stats: { dr: 0.08 }, special: 'shield', desc: '八阵图：开战全军获得20%兵力护盾；护盾存在时效果抗性+20%。' },
+  '孙子兵法': { rarity: '绝世', stats: { strategy_dmg: 0.12 }, special: 'strat_ramp', desc: '兵家至圣：策略伤害每回合+8%（最多+40%）；第4回合起战法附带沉默1回合。' },
+  '传国玉玺': { rarity: '传奇', stats: { hp: 0.12 }, special: 'rage', desc: '受命于天：每回合开始回复15怒气；怒气满时全体减伤+10%。' },
+  '诸葛连弩': { rarity: '传奇', stats: { speed: 0.08, pen: 0.06 }, special: 'chase', desc: '元戎连弩：普攻50%概率追加一次60%伤害；对后排改为必定追加。' },
+  '青釭剑': { rarity: '传奇', stats: { crit: 0.1 }, special: 'pen', desc: '削铁如泥：攻击无视30%防御；对护盾目标伤害+30%。' },
+  '古锭刀': { rarity: '精良', stats: { lifesteal: 0.08 }, special: 'drain', desc: '古锭刀：造成伤害时吸血15%；击杀后吸血效果翻倍，持续2回合。' },
+  '鹤氅': { rarity: '精良', stats: { strategy_dmg: 0.08, dr: 0.05 }, special: 'regen', desc: '仙风鹤氅：每回合回复5%兵力；受到策略伤害时反弹20%。' },
+  '试炼虎符': { rarity: '传奇', stats: { atk: 0.06, crit: 0.06 }, special: 'rage', desc: '调兵虎符：每回合回怒12；击杀后全体怒气+10。' },
+  '秘境玄珠': { rarity: '传奇', stats: { strategy_dmg: 0.1, dr: 0.05 }, special: 'strat_ramp', desc: '玄珠蕴策：策略伤害每回合+6%（最多+30%）；满层时策略技能必定命中。' },
 };
 const STAT_NAMES = { atk: '攻击', crit: '暴击率', crit_dmg: '暴伤', dr: '减伤', hp: '兵力', strategy_dmg: '策略伤害',
   heal: '治疗', speed: '速度', effect_hit: '效果命中', lifesteal: '吸血', dodge: '闪避', pen: '穿透' };
@@ -115,24 +115,42 @@ const SKILL_DESC = new Map();
 const SKILL_OWNER = new Map();
 const SKILL_RARITY = new Map();
 const STRATAGEMS = {
-  '瞒天过海': '首回合不可被选中，减伤+3%/阶', '围魏救赵': '可无视站位打后排，后排伤害+3%/阶',
-  '借刀杀人': '击杀后攻击永久+2%/阶', '以逸待劳': '每回合回复2%/阶，减伤+2%/阶',
-  '趁火打劫': '对残血目标伤害+4%/阶', '声东击西': '首次攻击必定暴击',
-  '无中生有': '开场召唤一名帮手（30%+5%/阶属性）', '暗度陈仓': '首回合不可被选中，首击穿透+5%/阶',
-  '隔岸观火': '灼烧伤害+5%/阶', '笑里藏刀': '吸血+2%/阶',
-  '李代桃僵': '每场免死一次', '顺手牵羊': '击杀回复8%+2%/阶兵力',
-  '打草惊蛇': '普攻有8%+3%/阶概率眩晕1回合', '借尸还魂': '阵亡时召唤一名帮手',
-  '调虎离山': '对受控目标伤害+4%/阶', '欲擒故纵': '对满血目标伤害+4%/阶',
-  '抛砖引玉': '首回合伤害+5%/阶', '擒贼擒王': '暴击+2%/阶，穿透+1%/阶',
-  '釜底抽薪': '对医者伤害+5%/阶', '混水摸鱼': '闪避+2%/阶',
-  '金蝉脱壳': '免死一次，低血时闪避+5%/阶', '关门捉贼': '对残血目标伤害+5%/阶',
-  '远交近攻': '攻击+2%/阶', '假道伐虢': '无视防御+3%/阶',
-  '偷梁换柱': '免疫一次控制', '指桑骂槐': '控制命中+3%/阶',
-  '假痴不癫': '减伤+4%/阶，免疫一次控制', '上屋抽梯': '击杀后行动条推进10%/阶',
-  '树上开花': '每回合获得护盾（威仪×(0.3+0.1/阶)）', '反客为主': '受击反击+1%/阶，上限6%/阶',
-  '美人计': '控制持续+1回合，控制命中+2%/阶', '空城计': '低血时闪避+5%/阶',
-  '反间计': '开场使一名敌人混乱并易伤5%/阶', '苦肉计': '自损伤害+5%/阶，低血增伤3%/阶',
-  '连环计': '伤害传递不衰减，灼烧传递+5%/阶', '走为上': '速度+2%/阶，首回合不可被选中',
+  '瞒天过海': '首回合不可被选中，减伤+3%/阶；3阶起：首回合结束时，敌方全体下回合命中-10%。',
+  '围魏救赵': '可无视站位攻击后排，后排伤害+3%/阶；3阶起：攻击后排时，敌方前排行动条-15%。',
+  '借刀杀人': '击杀后攻击永久+2%/阶；3阶起：击杀时使敌方攻击最高者转而攻击其队友1回合，且该次伤害+30%。',
+  '以逸待劳': '每回合回复2%/阶、减伤+2%/阶；3阶起：未受击的回合结束时额外回复3%兵力。',
+  '趁火打劫': '对残血目标伤害+4%/阶；3阶起：对兵力低于40%的目标暴击率+20%。',
+  '声东击西': '首次攻击必定暴击；3阶起：首次攻击后使目标下回合只能普攻。',
+  '无中生有': '开场召唤一名帮手（30%+5%/阶属性）；3阶起：帮手阵亡时对敌方全体造成80%策略伤害。',
+  '暗度陈仓': '首回合不可被选中，首击穿透+5%/阶；3阶起：首击无视15%防御并附加破甲20%。',
+  '隔岸观火': '灼烧伤害+5%/阶；3阶起：敌方每有1层灼烧，其治疗效果-5%。',
+  '笑里藏刀': '吸血+2%/阶；3阶起：治疗溢出转化为等量护盾。',
+  '李代桃僵': '每场免死一次；3阶起：免死触发时为全体回复10%兵力。',
+  '顺手牵羊': '击杀回复8%+2%/阶兵力；3阶起：击杀时偷取目标1个增益和10%当前兵力。',
+  '打草惊蛇': '普攻有8%+3%/阶概率眩晕1回合；3阶起：被眩晕目标受到的伤害+15%。',
+  '借尸还魂': '阵亡时召唤一名帮手；3阶起：帮手继承阵亡者30%属性并立即行动一次。',
+  '调虎离山': '对受控目标伤害+4%/阶；3阶起：攻击受控目标时将其行动条清零。',
+  '欲擒故纵': '对满血目标伤害+4%/阶；3阶起：首次攻击满血目标时附加虚弱2回合。',
+  '抛砖引玉': '首回合伤害+5%/阶；3阶起：首回合结束时我方攻击最高者获得1次额外行动。',
+  '擒贼擒王': '暴击+2%/阶、穿透+1%/阶；3阶起：攻击敌方攻击最高者时倍率+30%。',
+  '釜底抽薪': '对医者伤害+5%/阶；3阶起：攻击医者时禁疗2回合。',
+  '混水摸鱼': '闪避+2%/阶；3阶起：闪避成功后偷取攻击者1个增益。',
+  '金蝉脱壳': '免死一次，低血时闪避+5%/阶；3阶起：免死触发时清除全部负面并隐身1回合。',
+  '关门捉贼': '对残血目标伤害+5%/阶；3阶起：击杀残血目标后本回合再行动一次。',
+  '远交近攻': '攻击+2%/阶；3阶起：攻击前排目标伤害+20%，攻击后排目标无视10%防御。',
+  '假道伐虢': '无视防御+3%/阶；3阶起：击杀后对相邻敌人造成50%溅射。',
+  '偷梁换柱': '免疫一次控制；3阶起：免疫控制时将控制转移给敌方随机1人。',
+  '指桑骂槐': '控制命中+3%/阶；3阶起：施加控制时额外使目标攻击-15%。',
+  '假痴不癫': '减伤+4%/阶、免疫一次控制；3阶起：被控制时改为回复15%兵力。',
+  '上屋抽梯': '击杀后行动条推进10%/阶；3阶起：击杀后使敌方全体行动条-15%。',
+  '树上开花': '每回合获得护盾（威仪×(0.3+0.1/阶)）；3阶起：护盾存在时我方全体减伤+8%。',
+  '反客为主': '受击反击+1%/阶，上限6%/阶；3阶起：反击时偷取攻击者10%攻击，持续2回合。',
+  '美人计': '控制持续+1回合、控制命中+2%/阶；3阶起：被魅惑的敌人攻击队友时伤害+30%。',
+  '空城计': '低血时闪避+5%/阶；3阶起：兵力低于30%时敌方全体下回合攻击-20%。',
+  '反间计': '开场使一名敌人混乱并易伤5%/阶；3阶起：混乱目标攻击队友时伤害+30%。',
+  '苦肉计': '自损伤害+5%/阶，低血增伤3%/阶；3阶起：每损失10%兵力暴击伤害+10%。',
+  '连环计': '伤害传递不衰减、灼烧传递+5%/阶；3阶起：传递时额外附加1层灼烧。',
+  '走为上': '速度+2%/阶、首回合不可被选中；3阶起：第3回合起每回合行动条+10%。'
 };
 let PICKER = null;
 function effLabel(eff) {
@@ -1869,16 +1887,16 @@ function renderAchieveScreen(tab) {
 
 /* ---------------- 装备词条与套装 ---------------- */
 const EQUIP_SETS = [
-  { id: '破军', name: '破军', two: { atk: 0.08 }, four: 'kill_action', fourName: '乘胜追击', fourDesc: '击杀目标后立即额外行动一次' },
-  { id: '玄甲', name: '玄甲', two: { dr: 0.08 }, four: 'survive', fourName: '不屈', fourDesc: '首次受到致死伤害时以 20% 兵力存活' },
-  { id: '疾风', name: '疾风', two: { speed: 0.08 }, four: 'first_untarget', fourName: '先声夺人', fourDesc: '第一回合不可被选中' },
-  { id: '回春', name: '回春', two: { heal: 0.10 }, four: 'regen', fourName: '生生不息', fourDesc: '每回合恢复 4% 兵力' },
-  { id: '奇谋', name: '奇谋', two: { strategy_dmg: 0.10 }, four: 'strat_ramp', fourName: '运筹帷幄', fourDesc: '每回合战法伤害 +6%，最高 +30%' },
-  { id: '破甲', name: '破甲', two: { pen: 0.08 }, four: 'chase', fourName: '追击', fourDesc: '普攻后 30% 概率追加一次 60% 攻击' },
-  { id: '磐石', name: '磐石', two: { hp: 0.10 }, four: 'shield', fourName: '铁壁', fourDesc: '开场获得 12% 兵力护盾' },
-  { id: '虎贲', name: '虎贲', two: { atk: 0.06, crit: 0.05 }, four: 'counter', fourName: '反击', fourDesc: '每次受击后反击伤害逐步提高' },
-  { id: '青囊', name: '青囊', two: { heal: 0.10, hp: 0.06 }, four: 'revive', fourName: '续命', fourDesc: '友军阵亡时以 25% 兵力复活一次' },
-  { id: '军阵', name: '军阵', two: { dr: 0.10 }, four: 'dr5', fourName: '坚壁', fourDesc: '前 5 回合全体减伤 10%' },
+  { id: '破军', name: '破军', two: { atk: 0.1 }, four: 'kill_action', fourName: '乘胜追击', fourDesc: '击杀目标后立即额外行动一次（每回合1次），并对新目标伤害+20%。' },
+  { id: '玄甲', name: '玄甲', two: { dr: 0.1 }, four: 'survive', fourName: '不屈', fourDesc: '首次受到致死伤害时以30%兵力存活；触发后减伤+20%，持续2回合。' },
+  { id: '疾风', name: '疾风', two: { speed: 0.1 }, four: 'first_untarget', fourName: '先声夺人', fourDesc: '首回合不可被选中，且首次攻击必定暴击。' },
+  { id: '回春', name: '回春', two: { heal: 0.12 }, four: 'regen', fourName: '生生不息', fourDesc: '每回合回复5%兵力；溢出治疗转化为等量护盾。' },
+  { id: '奇谋', name: '奇谋', two: { strategy_dmg: 0.12 }, four: 'strat_ramp', fourName: '运筹帷幄', fourDesc: '每回合战法伤害+8%，最高+40%；满层时战法附带沉默1回合。' },
+  { id: '破甲', name: '破甲', two: { pen: 0.1 }, four: 'chase', fourName: '追击', fourDesc: '普攻后40%概率追加一次60%攻击；对破甲目标改为必定追击。' },
+  { id: '磐石', name: '磐石', two: { hp: 0.12 }, four: 'shield', fourName: '铁壁', fourDesc: '开场获得15%兵力护盾；护盾破碎时对周围敌人造成50%伤害。' },
+  { id: '虎贲', name: '虎贲', two: { atk: 0.08, crit: 0.06 }, four: 'counter', fourName: '反击', fourDesc: '每次受击后反击伤害+10%（最多+50%）；反击可暴击。' },
+  { id: '青囊', name: '青囊', two: { heal: 0.12, hp: 0.08 }, four: 'revive', fourName: '续命', fourDesc: '友军阵亡时以30%兵力复活一次（每场1次）；复活者获得护盾。' },
+  { id: '军阵', name: '军阵', two: { dr: 0.12 }, four: 'dr5', fourName: '坚壁', fourDesc: '前5回合全体减伤15%；第5回合起全体攻击+10%。' },
 ];
 const AFFIX_POOL = [
   { k: 'atk', name: '攻击', min: 0.02, max: 0.045 },
@@ -1943,14 +1961,14 @@ function setEquipSet(name, id) {
 }
 /* ---------------- 觉醒分支 / 转职 ---------------- */
 const BRANCHES = {
-  wushen: { name: '武神', desc: '攻击 +10%、暴击 +8%；击杀目标后立即额外行动一次' },
-  junshen: { name: '军神', desc: '减伤 +8%、兵力 +10%；首次受到致死伤害时以 20% 兵力存活' },
-  mousheng: { name: '谋圣', desc: '策略伤害 +12%；每回合开始回怒 10，首次受控免疫' },
-  renxin: { name: '仁心', desc: '治疗效果 +15%；每回合恢复 4% 兵力' },
-  jiying: { name: '疾影', desc: '速度 +8%、穿透 +8%；普攻后 30% 概率追击' },
-  panshi: { name: '磐石', desc: '兵力 +12%、减伤 +6%；受击反击伤害逐步提高' },
-  guimou: { name: '鬼谋', desc: '效果命中 +10%、策略伤害 +8%；普攻 12% 概率眩晕' },
-  yisheng: { name: '医圣', desc: '治疗 +12%、兵力 +8%；友军阵亡时以 25% 兵力复活一次' },
+  wushen: { name: '武神', desc: '攻击+12%、暴击率+10%；击杀后立即额外行动一次（每回合1次），并对新目标伤害+15%。' },
+  junshen: { name: '军神', desc: '减伤+10%、兵力+12%；首次致死以30%兵力存活；触发后全体减伤+15%，持续2回合。' },
+  mousheng: { name: '谋圣', desc: '策略伤害+15%；每回合开始回怒15；首次受控免疫，并将控制反弹给施法者1回合。' },
+  renxin: { name: '仁心', desc: '治疗效果+20%；每回合回复5%兵力；溢出治疗转化为等量护盾。' },
+  jiying: { name: '疾影', desc: '速度+10%、穿透+10%；普攻后40%概率追击60%伤害；击杀后行动条+30%。' },
+  panshi: { name: '磐石', desc: '兵力+15%、减伤+8%；受击反击伤害+10%（最多+50%）；反击可暴击。' },
+  guimou: { name: '鬼谋', desc: '效果命中+12%、策略伤害+10%；普攻20%概率眩晕1回合；对受控目标伤害+25%。' },
+  yisheng: { name: '医圣', desc: '治疗+15%、兵力+10%；友军阵亡时以30%兵力复活一次（每场1次）；复活者获得护盾。' },
 };
 function branchChoicesFor(name) {
   const r = ((S.by[name] || {}).role || '');
@@ -3349,18 +3367,20 @@ const AudioSys = (() => {
   }
 
   // ---- 角色语音：游卡原声（死亡 + 技能句），按角色名读取 voice/manifest.json ----
-  const VOICE_MANIFEST = 'assets/voice/manifest.json?v=20261204mp3';
-  let voiceMap = null, voiceLoading = false, voiceNow = null;
-  const voiceBufs = {}, voicePending = {}, voiceLast = {};
+  const VOICE_MANIFEST = 'assets/voice/manifest.json?v=20261209a';
+  let voiceMap = null, voiceLoading = false, voiceNow = null, voiceNowEl = null, voiceMapPromise = null;
+  const voiceBufs = {}, voicePending = {}, voiceLast = {}, voiceEls = {}, voiceBlobs = {};
 
   function loadVoices() {
-    if (voiceMap || voiceLoading) return;
+    if (voiceMap) return Promise.resolve(voiceMap);
+    if (voiceMapPromise) return voiceMapPromise;
     voiceLoading = true;
-    fetch(VOICE_MANIFEST)
+    voiceMapPromise = fetch(VOICE_MANIFEST)
       .then(r => r.ok ? r.json() : null)
-      .then(j => { voiceMap = (j && j.units) || {}; })
-      .catch(() => { voiceMap = {}; })
-      .then(() => { voiceLoading = false; });
+      .then(j => { voiceMap = (j && j.units) || {}; return voiceMap; })
+      .catch(() => { voiceMap = {}; return voiceMap; })
+      .then(m => { voiceLoading = false; document.documentElement.dataset.voice = Object.keys(m).length ? 'ok' : 'fail'; return m; });
+    return voiceMapPromise;
   }
 
   // 技能句按顺序对应 战法/奇谋/特色，其余归为“语音”
@@ -3386,6 +3406,7 @@ const AudioSys = (() => {
   }
 
   function stopVoice() {
+    if (voiceNowEl) { try { voiceNowEl.pause(); } catch (e) { /* ignore */ } voiceNowEl = null; }
     if (!voiceNow) return;
     const v = voiceNow; voiceNow = null;
     try {
@@ -3394,57 +3415,71 @@ const AudioSys = (() => {
     } catch (e) { /* ignore */ }
   }
 
-  function startVoice(file, opt) {
-    const key = 'assets/voice/' + encodeURIComponent(file);
-    const fire = (buf) => {
-      if (!buf || !ctx || ctx.state !== 'running') return;
-      stopVoice();
-      const src = ctx.createBufferSource(); src.buffer = buf;
-      const g = ctx.createGain(); g.gain.value = 1.6;
-      let n = g;
-      if (ctx.createStereoPanner) {
-        const p = ctx.createStereoPanner();
-        p.pan.value = opt && opt.pan !== undefined ? opt.pan : 0;
-        g.connect(p); n = p;
+  // 兜底通道：WebAudio 不可用时用 <audio> 播。为保证安卓 WebView 稳定，
+// 先 fetch 成 Blob 再播放（Blob 走内存，不依赖 HTTP Range / 流式解码）。
+  function playVoiceByEl(key, vol) {
+    try {
+      let a = voiceEls[key];
+      if (!a) { a = new Audio(); a.preload = 'auto'; voiceEls[key] = a; }
+      const go = () => {
+        try { a.currentTime = 0; } catch (e) { /* ignore */ }
+        a.volume = Math.max(0, Math.min(1, vol));
+        if (voiceNow) {
+          const old = voiceNow; voiceNow = null;
+          try { old.src.stop(); } catch (e) { /* ignore */ }
+        }
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
+        voiceNowEl = a;
+        document.documentElement.dataset.voiceEl = '1';
+      };
+      if (voiceBlobs[key]) {
+        if (a.src !== voiceBlobs[key]) a.src = voiceBlobs[key];
+        go();
+        return true;
       }
-      n.connect(sfxBus);
-      voiceNow = { src, gain: g };
-      src.onended = () => { if (voiceNow && voiceNow.src === src) voiceNow = null; };
-      src.start();
-    };
-    if (voiceBufs[key]) return fire(voiceBufs[key]);
-    if (voicePending[key]) return voicePending[key].then(fire);
-    voicePending[key] = fetch(key)
-      .then(r => r.ok ? r.arrayBuffer() : null)
-      .then(ab => ab ? new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)) : null)
-      .then(b => { if (b) voiceBufs[key] = b; return b; })
-      .catch(() => null)
-      .then(b => { voicePending[key] = null; fire(b); });
+      fetch(key)
+        .then(r => r.ok ? r.blob() : Promise.reject(new Error('http ' + r.status)))
+        .then(b => {
+          if (!b || !b.size) throw new Error('empty');
+          const u = URL.createObjectURL(b);
+          voiceBlobs[key] = u;
+          a.src = u;
+          go();
+          document.documentElement.dataset.voiceBlob = 'ok';
+        })
+        .catch(() => {
+          // 第二兜底：直接给 URL（本地服务已支持 Range）
+          a.src = key;
+          go();
+          document.documentElement.dataset.voiceBlob = 'fallback';
+        });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function startVoice(file, opt) {
+    return playVoiceByEl('assets/voice/' + encodeURIComponent(file),
+      Math.min(1, 0.88 * (typeof sfxVol === 'number' ? sfxVol : 0.9)));
   }
 
   function voice(unit, slot, opt) {
     if (!ctx) ensure();
-    if (!ctx) return;
-    // 首次点击时上下文可能还在 resume，稍后重试一次，避免第一次试听没声音
-    if (ctx.state === 'suspended') {
-      try { ctx.resume(); } catch (e) { /* ignore */ }
-      const o0 = opt || {};
-      if (!o0._retry) {
-        const o2 = Object.assign({}, o0, { _retry: 1 });
-        setTimeout(() => { try { voice(unit, slot, o2); } catch (e) { /* ignore */ } }, 220);
-      }
+    const o = opt || {};
+    // 清单未就绪时等一次，避免开局第一句被丢掉
+    if (!voiceMap) {
+      loadVoices().then(() => { try { voice(unit, slot, o); } catch (e) { /* ignore */ } });
       return;
     }
-    if (ctx.state !== 'running') return;
-    loadVoices();
-    const o = opt || {};
     const file = o.file || voiceFile(unit, slot);
     if (!file) return;
-    const now = ctx.currentTime * 1000;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     const gap = slot === '死亡' ? 1200 : 5000;
     if (!o.preview && voiceLast[unit] && now - voiceLast[unit] < gap) return;
     // 同一时刻只放一条；死亡语音可打断普通台词
-    if (!o.preview && voiceNow) {
+    if (!o.preview && (voiceNow || voiceNowEl)) {
       if (slot === '死亡') stopVoice(); else return;
     }
     voiceLast[unit] = now;
