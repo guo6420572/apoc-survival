@@ -25,13 +25,30 @@ def _load_data_cached(path, mtime):
     return core.load_data(path)
 
 
+# 战法书按技能名反查原始技能数据（专属战法书替换战法时用）
+_SKILL_INDEX = {}
+
+
+def _build_skill_index(skills):
+    idx = {}
+    for by_type in (skills or {}).values():
+        for sk in (by_type or {}).values():
+            name = sk.get('name')
+            if name and name not in idx:
+                idx[name] = sk
+    return idx
+
+
 def load_game_data(path=None):
     p = os.path.abspath(path or core.DEFAULT_DATA)
     try:
         mtime = os.path.getmtime(p)
     except OSError:
         mtime = 0.0
-    return _load_data_cached(p, mtime)
+    data = _load_data_cached(p, mtime)
+    global _SKILL_INDEX
+    _SKILL_INDEX = _build_skill_index(data[1])
+    return data
 
 
 def _apply_buffs(u, buffs):
@@ -51,33 +68,31 @@ def _apply_buffs(u, buffs):
 
 # 神器：基础属性 + 专属机制；精炼 0–5 星，每星基础属性 +30%
 ARTIFACT_EFFECTS = {
-    '青龙偃月刀': {'rarity': '绝世', 'stats': {'atk': 0.08}, 'special': 'first_crit',
-                 'desc': '武圣之刃：首击必定暴击，攻击大幅提升'},
-    '丈八蛇矛': {'rarity': '传奇', 'stats': {'crit': 0.06, 'hp': 0.08}, 'special': 'counter',
-               'desc': '燕人蛇矛：受击后反击渐强，兵力与暴击提升'},
-    '方天画戟': {'rarity': '绝世', 'stats': {'atk': 0.05, 'crit_dmg': 0.12}, 'special': 'kill_action',
-               'desc': '飞将之戟：击杀后立刻再次行动'},
-    '八卦阵图': {'rarity': '传奇', 'stats': {'dr': 0.06}, 'special': 'shield',
-               'desc': '八阵图：开战全军获得护盾'},
-    '孙子兵法': {'rarity': '绝世', 'stats': {'strategy_dmg': 0.10}, 'special': 'strat_ramp',
-               'desc': '兵家至圣：策略伤害逐回合提升'},
-    '传国玉玺': {'rarity': '传奇', 'stats': {'hp': 0.12}, 'special': 'rage',
-               'desc': '受命于天：每回合开始回复怒气'},
-    '诸葛连弩': {'rarity': '传奇', 'stats': {'speed': 0.06, 'pen': 0.04}, 'special': 'chase',
-               'desc': '元戎连弩：普攻有概率追加一击'},
-    '青釭剑': {'rarity': '传奇', 'stats': {'crit': 0.08}, 'special': 'pen',
-             'desc': '削铁如泥：攻击附带穿透'},
-    '古锭刀': {'rarity': '精良', 'stats': {'lifesteal': 0.06}, 'special': 'drain',
-             'desc': '古锭刀：造成伤害时吸取兵力'},
-    '鹤氅': {'rarity': '精良', 'stats': {'strategy_dmg': 0.06, 'dr': 0.03}, 'special': 'regen',
-           'desc': '仙风鹤氅：每回合回复兵力'},
-    '试炼虎符': {'rarity': '传奇', 'stats': {'atk': 0.05, 'crit': 0.05}, 'special': 'rage',
-              'desc': '试炼专属：调兵虎符，攻击与暴击提升，每回合回怒'},
-    '秘境玄珠': {'rarity': '传奇', 'stats': {'strategy_dmg': 0.08, 'dr': 0.03}, 'special': 'strat_ramp',
-              'desc': '秘境专属：玄珠蕴策，策略伤害逐回合提升'},
+    '青龙偃月刀': {'rarity': '绝世', 'stats': { 'atk': 0.1 }, 'special': 'first_crit',
+               'desc': '武圣之刃：首击必定暴击，暴击伤害+40%；击杀后回复15%兵力。'},
+    '丈八蛇矛': {'rarity': '传奇', 'stats': { 'crit': 0.08, 'hp': 0.08 }, 'special': 'counter',
+               'desc': '燕人蛇矛：受击后反击伤害+15%（最多5层）；反击时25%概率恐惧1回合。'},
+    '方天画戟': {'rarity': '绝世', 'stats': { 'atk': 0.08, 'crit_dmg': 0.15 }, 'special': 'kill_action',
+               'desc': '飞将之戟：击杀后立即再次行动（每回合1次），并对新目标无视20%防御。'},
+    '八卦阵图': {'rarity': '传奇', 'stats': { 'dr': 0.08 }, 'special': 'shield',
+               'desc': '八阵图：开战全军获得20%兵力护盾；护盾存在时效果抗性+20%。'},
+    '孙子兵法': {'rarity': '绝世', 'stats': { 'strategy_dmg': 0.12 }, 'special': 'strat_ramp',
+               'desc': '兵家至圣：策略伤害每回合+8%（最多+40%）；第4回合起战法附带沉默1回合。'},
+    '传国玉玺': {'rarity': '传奇', 'stats': { 'hp': 0.12 }, 'special': 'rage',
+               'desc': '受命于天：每回合开始回复15怒气；怒气满时全体减伤+10%。'},
+    '诸葛连弩': {'rarity': '传奇', 'stats': { 'speed': 0.08, 'pen': 0.06 }, 'special': 'chase',
+               'desc': '元戎连弩：普攻50%概率追加一次60%伤害；对后排改为必定追加。'},
+    '青釭剑': {'rarity': '传奇', 'stats': { 'crit': 0.1 }, 'special': 'pen',
+               'desc': '削铁如泥：攻击无视30%防御；对护盾目标伤害+30%。'},
+    '古锭刀': {'rarity': '精良', 'stats': { 'lifesteal': 0.08 }, 'special': 'drain',
+               'desc': '古锭刀：造成伤害时吸血15%；击杀后吸血效果翻倍，持续2回合。'},
+    '鹤氅': {'rarity': '精良', 'stats': { 'strategy_dmg': 0.08, 'dr': 0.05 }, 'special': 'regen',
+               'desc': '仙风鹤氅：每回合回复5%兵力；受到策略伤害时反弹20%。'},
+    '试炼虎符': {'rarity': '传奇', 'stats': { 'atk': 0.06, 'crit': 0.06 }, 'special': 'rage',
+               'desc': '调兵虎符：每回合回怒12；击杀后全体怒气+10。'},
+    '秘境玄珠': {'rarity': '传奇', 'stats': { 'strategy_dmg': 0.1, 'dr': 0.05 }, 'special': 'strat_ramp',
+               'desc': '玄珠蕴策：策略伤害每回合+6%（最多+30%）；满层时策略技能必定命中。'},
 }
-
-
 def apply_stratagem(u, strat, tier):
     """三十六计战法书：按计策给单位附加特殊机制，强度随阶提升。"""
     t = max(1, min(6, int(tier or 1)))
@@ -87,6 +102,8 @@ def apply_stratagem(u, strat, tier):
         u.ignore_row_first = True; u.backline_bonus += 0.03 * t
     elif strat == '借刀杀人':
         u.kill_permanent = (int(2 * t), 99)
+        if t >= 3:
+            u.kill_confuse = True
     elif strat == '以逸待劳':
         u.self_regen += 0.02 * t; u.self_dr += 0.02 * t
     elif strat == '趁火打劫':
@@ -105,6 +122,8 @@ def apply_stratagem(u, strat, tier):
         u.survive_lethal = max(u.survive_lethal, 0.01)
     elif strat == '顺手牵羊':
         u.kill_heal = (8 + 2 * t, 1)
+        if t >= 3:
+            u.kill_steal = True
     elif strat == '打草惊蛇':
         u.basic_stun = (0.08 + 0.03 * t, 1)
     elif strat == '借尸还魂':
@@ -160,29 +179,27 @@ PERM_KEYS = ('atk', 'dr', 'crit', 'crit_dmg', 'hp', 'strategy_dmg',
 # 套装：2 件属性 / 4 件特殊机制（机制走 apply_bond 的效果 id）
 # 觉醒分支（觉醒满 6 星后转职，二选一）
 BRANCHES = {
-    'wushen': {'perm': {'atk': 0.10, 'crit': 0.08}, 'special': 'kill_action'},
-    'junshen': {'perm': {'dr': 0.08, 'hp': 0.10}, 'special': 'survive'},
-    'mousheng': {'perm': {'strategy_dmg': 0.12}, 'special': 'cc_once', 'rage': 10},
-    'renxin': {'perm': {'heal': 0.15}, 'special': 'regen'},
-    'jiying': {'perm': {'speed': 0.08, 'pen': 0.08}, 'special': 'chase'},
-    'panshi': {'perm': {'hp': 0.12, 'dr': 0.06}, 'special': 'counter'},
-    'guimou': {'perm': {'effect_hit': 0.10, 'strategy_dmg': 0.08}, 'special': 'stun'},
-    'yisheng': {'perm': {'heal': 0.12, 'hp': 0.08}, 'special': 'revive'},
+    'wushen': {'perm': { 'atk': 0.12, 'crit': 0.1 }, 'special': 'kill_action'},
+    'junshen': {'perm': { 'dr': 0.1, 'hp': 0.12 }, 'special': 'survive'},
+    'mousheng': {'perm': { 'strategy_dmg': 0.15 }, 'special': 'cc_once', 'rage': 15},
+    'renxin': {'perm': { 'heal': 0.2 }, 'special': 'regen'},
+    'jiying': {'perm': { 'speed': 0.1, 'pen': 0.1 }, 'special': 'chase'},
+    'panshi': {'perm': { 'hp': 0.15, 'dr': 0.08 }, 'special': 'counter'},
+    'guimou': {'perm': { 'effect_hit': 0.12, 'strategy_dmg': 0.1 }, 'special': 'stun'},
+    'yisheng': {'perm': { 'heal': 0.15, 'hp': 0.1 }, 'special': 'revive'},
 }
 EQUIP_SETS = {
-    '破军': {'two': {'atk': 0.08}, 'four': 'kill_action'},
-    '玄甲': {'two': {'dr': 0.08}, 'four': 'survive'},
-    '疾风': {'two': {'speed': 0.08}, 'four': 'first_untarget'},
-    '回春': {'two': {'heal': 0.10}, 'four': 'regen'},
-    '奇谋': {'two': {'strategy_dmg': 0.10}, 'four': 'strat_ramp'},
-    '破甲': {'two': {'pen': 0.08}, 'four': 'chase'},
-    '磐石': {'two': {'hp': 0.10}, 'four': 'shield'},
-    '虎贲': {'two': {'atk': 0.06, 'crit': 0.05}, 'four': 'counter'},
-    '青囊': {'two': {'heal': 0.10, 'hp': 0.06}, 'four': 'revive'},
-    '军阵': {'two': {'dr': 0.10}, 'four': 'dr5'},
+    '破军': {'two': { 'atk': 0.1 }, 'four': 'kill_action'},
+    '玄甲': {'two': { 'dr': 0.1 }, 'four': 'survive'},
+    '疾风': {'two': { 'speed': 0.1 }, 'four': 'first_untarget'},
+    '回春': {'two': { 'heal': 0.12 }, 'four': 'regen'},
+    '奇谋': {'two': { 'strategy_dmg': 0.12 }, 'four': 'strat_ramp'},
+    '破甲': {'two': { 'pen': 0.1 }, 'four': 'chase'},
+    '磐石': {'two': { 'hp': 0.12 }, 'four': 'shield'},
+    '虎贲': {'two': { 'atk': 0.08, 'crit': 0.06 }, 'four': 'counter'},
+    '青囊': {'two': { 'heal': 0.12, 'hp': 0.08 }, 'four': 'revive'},
+    '军阵': {'two': { 'dr': 0.12 }, 'four': 'dr5'},
 }
-
-
 def apply_special(u, special):
     """章节秘宝 / 将星印记的附加机制。special 可为 {'id': ...} 或字符串 id。"""
     sid = special.get('id') if isinstance(special, dict) else special
@@ -266,6 +283,51 @@ def _apply_bonds(u, bonds):
         apply_bond(u, bond)
 
 
+def _apply_formation(units, fid):
+    """阵法：按阵型给全队施加机制，位置效果在 assign_rows 之后生效。"""
+    if not fid or fid == '无':
+        return
+    for i, u in enumerate(units):
+        lead = (i == 0)
+        if fid == '鱼鳞阵':
+            if u.row == 'front':
+                u.perm['dr'] += 0.15
+            else:
+                u.perm['atk'] += 0.10
+            u.perm['hp'] += 0.05
+        elif fid == '长蛇阵':
+            u.perm['speed'] += 0.12
+            u.first_round_speed += 0.20
+            if lead:
+                u.round_start_rage = max(u.round_start_rage or 0, 10)
+        elif fid == '锋矢阵':
+            u.perm['atk'] += 0.15
+            u.perm['pen'] += 0.10
+            u.perm['dr'] -= 0.06
+        elif fid == '鹤翼阵':
+            u.ignore_row_first = True
+            if lead:
+                u.team_backline_bonus += 0.25
+        elif fid == '方圆阵':
+            u.perm['dr'] += 0.15
+            u.perm['speed'] -= 0.08
+            if lead:
+                u.round_start_shield = max(u.round_start_shield or 0, 0.15)
+        elif fid == '雁行阵':
+            u.perm['dodge'] += 0.12
+            u.on_dodge_counter = max(u.on_dodge_counter, 0.80)
+        elif fid == '锥形阵':
+            u.perm['atk'] += 0.10
+            u.extra_action_on_kill = True
+            u.kill_atk += 0.05
+        elif fid == '衡轭阵':
+            u.perm['strategy_dmg'] += 0.15
+            u.perm['speed'] -= 0.05
+            if lead:
+                u.round_start_rage = max(u.round_start_rage or 0, 20)
+        u._finalize()
+
+
 def _apply_progress(u, prog):
     """把玩家的技能等级、装备等级与技能书/战法书/神器/秘宝/印记应用到单位。"""
     if not prog:
@@ -347,8 +409,24 @@ def _apply_progress(u, prog):
     if isinstance(sb, dict) and sb.get('desc'):
         u.apply_extra_skill(sb['desc'])
     tb = prog.get('tacticBook')
-    if isinstance(tb, dict) and tb.get('strat'):
-        apply_stratagem(u, tb['strat'], tb.get('tier', 1))
+    if isinstance(tb, dict):
+        if tb.get('skill'):
+            # 武将专属战法书：装备后替换该武将的战法
+            sk_name = tb.get('name') or tb.get('strat') or '战法'
+            src = _SKILL_INDEX.get(sk_name) or {}
+            base = dict(u.skills.get('战法') or u.skills.get('奇谋') or {})
+            base.update({
+                'name': sk_name,
+                'type': '战法',
+                'main': tb.get('main') or src.get('main') or base.get('main') or '武勇',
+                'sub': tb.get('sub') or src.get('sub') or base.get('sub') or '机变',
+                'mult': tb.get('mult') or src.get('mult'),
+                'desc': tb.get('desc') or src.get('desc') or '',
+                'cd': tb.get('cd') or src.get('cd') or 0,
+            })
+            u.skills['战法'] = base
+        elif tb.get('strat'):
+            apply_stratagem(u, tb['strat'], tb.get('tier', 1))
     eff = ARTIFACT_EFFECTS.get(prog.get('artifact'))
     if eff:
         try:
@@ -389,7 +467,7 @@ def _apply_progress(u, prog):
 def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
                   config_a=None, config_b=None, progress_a=None, progress_b=None,
                   buffs_a=None, buffs_b=None, bonds_a=None, bonds_b=None,
-                  combos_a=None, data_path=None):
+                  formation_a=None, combos_a=None, data_path=None):
     """创建一场未结算的战斗，供手动/单步会话使用。"""
     ca = {'level': level, 'bt': bt, 'aw': aw, 'equip': equip}
     if config_a:
@@ -433,6 +511,8 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
             if u.side == 1:
                 _apply_bonds(u, bonds_b)
                 u._finalize()
+    if formation_a:
+        _apply_formation([u for u in units if u.side == 0 and not u.is_summon], formation_a)
     bt = core.Battle(units, seed=seed)
     bt.combos_a = list(combos_a or [])
     return bt
@@ -441,13 +521,14 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
 def run_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
                config_a=None, config_b=None, progress_a=None, progress_b=None,
                buffs_a=None, buffs_b=None, bonds_a=None, bonds_b=None,
-               combos_a=None, data_path=None):
+               formation_a=None, combos_a=None, data_path=None):
     """跑完一场战斗，返回胜方/回合/事件流。双方可分别配置等级/突破/觉醒/装备。"""
     bt_obj = create_battle(team_a, team_b, seed=seed, level=level, bt=bt, aw=aw,
                            equip=equip, config_a=config_a, config_b=config_b,
                            progress_a=progress_a, progress_b=progress_b,
                            buffs_a=buffs_a, buffs_b=buffs_b,
                            bonds_a=bonds_a, bonds_b=bonds_b,
+                           formation_a=formation_a,
                            combos_a=combos_a, data_path=data_path)
     state = bt_obj.state_units()
     winner = bt_obj.run()

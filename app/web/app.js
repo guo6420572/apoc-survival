@@ -19,18 +19,18 @@ const NEWBIE_REWARDS = [
 ];
 /* 技能书 / 战法书 / 神器 */
 const ARTIFACTS = {
-  '青龙偃月刀': { rarity: '绝世', stats: { atk: 0.08 }, special: 'first_crit', desc: '武圣之刃：首击必定暴击，攻击大幅提升' },
-  '丈八蛇矛': { rarity: '传奇', stats: { crit: 0.06, hp: 0.08 }, special: 'counter', desc: '燕人蛇矛：受击后反击渐强，兵力与暴击提升' },
-  '方天画戟': { rarity: '绝世', stats: { atk: 0.05, crit_dmg: 0.12 }, special: 'kill_action', desc: '飞将之戟：击杀后立刻再次行动' },
-  '八卦阵图': { rarity: '传奇', stats: { dr: 0.06 }, special: 'shield', desc: '八阵图：开战全军获得护盾' },
-  '孙子兵法': { rarity: '绝世', stats: { strategy_dmg: 0.10 }, special: 'strat_ramp', desc: '兵家至圣：策略伤害逐回合提升' },
-  '传国玉玺': { rarity: '传奇', stats: { hp: 0.12 }, special: 'rage', desc: '受命于天：每回合开始回复怒气' },
-  '诸葛连弩': { rarity: '传奇', stats: { speed: 0.06, pen: 0.04 }, special: 'chase', desc: '元戎连弩：普攻有概率追加一击' },
-  '青釭剑': { rarity: '传奇', stats: { crit: 0.08 }, special: 'pen', desc: '削铁如泥：攻击附带穿透' },
-  '古锭刀': { rarity: '精良', stats: { lifesteal: 0.06 }, special: 'drain', desc: '古锭刀：造成伤害时吸取兵力' },
-  '鹤氅': { rarity: '精良', stats: { strategy_dmg: 0.06, dr: 0.03 }, special: 'regen', desc: '仙风鹤氅：每回合回复兵力' },
-  '试炼虎符': { rarity: '传奇', stats: { atk: 0.05, crit: 0.05 }, special: 'rage', desc: '试炼专属：调兵虎符，攻击与暴击提升，每回合回怒' },
-  '秘境玄珠': { rarity: '传奇', stats: { strategy_dmg: 0.08, dr: 0.03 }, special: 'strat_ramp', desc: '秘境专属：玄珠蕴策，策略伤害逐回合提升' },
+  '青龙偃月刀': { rarity: '绝世', stats: { atk: 0.1 }, special: 'first_crit', desc: '武圣之刃：首击必定暴击，暴击伤害+40%；击杀后回复15%兵力。' },
+  '丈八蛇矛': { rarity: '传奇', stats: { crit: 0.08, hp: 0.08 }, special: 'counter', desc: '燕人蛇矛：受击后反击伤害+15%（最多5层）；反击时25%概率恐惧1回合。' },
+  '方天画戟': { rarity: '绝世', stats: { atk: 0.08, crit_dmg: 0.15 }, special: 'kill_action', desc: '飞将之戟：击杀后立即再次行动（每回合1次），并对新目标无视20%防御。' },
+  '八卦阵图': { rarity: '传奇', stats: { dr: 0.08 }, special: 'shield', desc: '八阵图：开战全军获得20%兵力护盾；护盾存在时效果抗性+20%。' },
+  '孙子兵法': { rarity: '绝世', stats: { strategy_dmg: 0.12 }, special: 'strat_ramp', desc: '兵家至圣：策略伤害每回合+8%（最多+40%）；第4回合起战法附带沉默1回合。' },
+  '传国玉玺': { rarity: '传奇', stats: { hp: 0.12 }, special: 'rage', desc: '受命于天：每回合开始回复15怒气；怒气满时全体减伤+10%。' },
+  '诸葛连弩': { rarity: '传奇', stats: { speed: 0.08, pen: 0.06 }, special: 'chase', desc: '元戎连弩：普攻50%概率追加一次60%伤害；对后排改为必定追加。' },
+  '青釭剑': { rarity: '传奇', stats: { crit: 0.1 }, special: 'pen', desc: '削铁如泥：攻击无视30%防御；对护盾目标伤害+30%。' },
+  '古锭刀': { rarity: '精良', stats: { lifesteal: 0.08 }, special: 'drain', desc: '古锭刀：造成伤害时吸血15%；击杀后吸血效果翻倍，持续2回合。' },
+  '鹤氅': { rarity: '精良', stats: { strategy_dmg: 0.08, dr: 0.05 }, special: 'regen', desc: '仙风鹤氅：每回合回复5%兵力；受到策略伤害时反弹20%。' },
+  '试炼虎符': { rarity: '传奇', stats: { atk: 0.06, crit: 0.06 }, special: 'rage', desc: '调兵虎符：每回合回怒12；击杀后全体怒气+10。' },
+  '秘境玄珠': { rarity: '传奇', stats: { strategy_dmg: 0.1, dr: 0.05 }, special: 'strat_ramp', desc: '玄珠蕴策：策略伤害每回合+6%（最多+30%）；满层时策略技能必定命中。' },
 };
 const STAT_NAMES = { atk: '攻击', crit: '暴击率', crit_dmg: '暴伤', dr: '减伤', hp: '兵力', strategy_dmg: '策略伤害',
   heal: '治疗', speed: '速度', effect_hit: '效果命中', lifesteal: '吸血', dodge: '闪避', pen: '穿透' };
@@ -56,6 +56,22 @@ const TACTIC_CATS = {
   '树上开花': 'def', '反客为主': 'def', '美人计': 'control', '空城计': 'def',
   '反间计': 'control', '苦肉计': 'dps', '连环计': 'strategy', '走为上': 'support',
 };
+/* 阵法：全队生效，选择存于当前编队预设；具体机制由引擎按阵名结算 */
+const FORMATIONS = [
+  { id: '鱼鳞阵', role: '守', desc: '鳞甲层叠：前排减伤 15%，后排攻击 +10%，全体兵力 +5%。' },
+  { id: '长蛇阵', role: '速', desc: '首尾相顾：全体速度 +12%，首回合速度 +20%，每回合开始怒气 +10。' },
+  { id: '锋矢阵', role: '攻', desc: '锐锋突进：全体攻击 +15%、穿透 +10%，但全体减伤 -6%。' },
+  { id: '鹤翼阵', role: '侧', desc: '两翼包抄：全体对后排伤害 +25%，首回合攻击无视站位。' },
+  { id: '方圆阵', role: '稳', desc: '圆阵固守：全体减伤 +15%、开场 15% 兵力护盾，但全体速度 -8%。' },
+  { id: '雁行阵', role: '闪', desc: '轻灵游走：全体闪避 +12%，闪避后以 80% 武勇反击。' },
+  { id: '锥形阵', role: '斩', desc: '锥锋破阵：全体攻击 +10%，击杀后再行动，且每次击杀永久攻击 +5%。' },
+  { id: '衡轭阵', role: '谋', desc: '衡轭运谋：全体策略伤害 +15%、每回合开始怒气 +20，但全体速度 -5%。' },
+];
+function formationById(id) { return FORMATIONS.find(f => f.id === id) || null; }
+function applyFormation(body, formId) {
+  const f = formationById(formId || S.formationId);
+  body.formation = f ? f.id : '无';
+}
 const ROLE_ARCH_RULES = [
   ['护卫', 'def'], ['续航', 'heal'], ['仁德', 'heal'], ['召唤', 'summon'],
   ['魅惑', 'control'], ['幻术', 'control'], ['控制', 'control'], ['虚弱', 'control'],
@@ -87,7 +103,10 @@ function skillCat(desc) {
   return 'support';
 }
 function itemCat(type, key) {
-  if (type === 'tacticBook') return TACTIC_CATS[tacticBookInfo(key).strat] || 'support';
+  if (type === 'tacticBook') {
+    const info = tacticBookInfo(key);
+    return info.skill ? skillCat(info.desc) : (TACTIC_CATS[info.strat] || 'support');
+  }
   if (type === 'skillBook') return skillCat(skillBookInfo(key).desc);
   return null;
 }
@@ -114,34 +133,53 @@ function itemShort(type, key) {
 const SKILL_DESC = new Map();
 const SKILL_OWNER = new Map();
 const SKILL_RARITY = new Map();
+/* 武将专属战法书：战法名 -> 技能数据 */
+const UNIT_TACTICS = new Map();
 const STRATAGEMS = {
-  '瞒天过海': '首回合不可被选中，减伤+3%/阶', '围魏救赵': '可无视站位打后排，后排伤害+3%/阶',
-  '借刀杀人': '击杀后攻击永久+2%/阶', '以逸待劳': '每回合回复2%/阶，减伤+2%/阶',
-  '趁火打劫': '对残血目标伤害+4%/阶', '声东击西': '首次攻击必定暴击',
-  '无中生有': '开场召唤一名帮手（30%+5%/阶属性）', '暗度陈仓': '首回合不可被选中，首击穿透+5%/阶',
-  '隔岸观火': '灼烧伤害+5%/阶', '笑里藏刀': '吸血+2%/阶',
-  '李代桃僵': '每场免死一次', '顺手牵羊': '击杀回复8%+2%/阶兵力',
-  '打草惊蛇': '普攻有8%+3%/阶概率眩晕1回合', '借尸还魂': '阵亡时召唤一名帮手',
-  '调虎离山': '对受控目标伤害+4%/阶', '欲擒故纵': '对满血目标伤害+4%/阶',
-  '抛砖引玉': '首回合伤害+5%/阶', '擒贼擒王': '暴击+2%/阶，穿透+1%/阶',
-  '釜底抽薪': '对医者伤害+5%/阶', '混水摸鱼': '闪避+2%/阶',
-  '金蝉脱壳': '免死一次，低血时闪避+5%/阶', '关门捉贼': '对残血目标伤害+5%/阶',
-  '远交近攻': '攻击+2%/阶', '假道伐虢': '无视防御+3%/阶',
-  '偷梁换柱': '免疫一次控制', '指桑骂槐': '控制命中+3%/阶',
-  '假痴不癫': '减伤+4%/阶，免疫一次控制', '上屋抽梯': '击杀后行动条推进10%/阶',
-  '树上开花': '每回合获得护盾（威仪×(0.3+0.1/阶)）', '反客为主': '受击反击+1%/阶，上限6%/阶',
-  '美人计': '控制持续+1回合，控制命中+2%/阶', '空城计': '低血时闪避+5%/阶',
-  '反间计': '开场使一名敌人混乱并易伤5%/阶', '苦肉计': '自损伤害+5%/阶，低血增伤3%/阶',
-  '连环计': '伤害传递不衰减，灼烧传递+5%/阶', '走为上': '速度+2%/阶，首回合不可被选中',
+  '瞒天过海': '首回合不可被选中，减伤+3%/阶；3阶起：首回合结束时，敌方全体下回合命中-10%。',
+  '围魏救赵': '可无视站位攻击后排，后排伤害+3%/阶；3阶起：攻击后排时，敌方前排行动条-15%。',
+  '借刀杀人': '击杀后攻击永久+2%/阶；3阶起：击杀时使敌方攻击最高者转而攻击其队友1回合，且该次伤害+30%。',
+  '以逸待劳': '每回合回复2%/阶、减伤+2%/阶；3阶起：未受击的回合结束时额外回复3%兵力。',
+  '趁火打劫': '对残血目标伤害+4%/阶；3阶起：对兵力低于40%的目标暴击率+20%。',
+  '声东击西': '首次攻击必定暴击；3阶起：首次攻击后使目标下回合只能普攻。',
+  '无中生有': '开场召唤一名帮手（30%+5%/阶属性）；3阶起：帮手阵亡时对敌方全体造成80%策略伤害。',
+  '暗度陈仓': '首回合不可被选中，首击穿透+5%/阶；3阶起：首击无视15%防御并附加破甲20%。',
+  '隔岸观火': '灼烧伤害+5%/阶；3阶起：敌方每有1层灼烧，其治疗效果-5%。',
+  '笑里藏刀': '吸血+2%/阶；3阶起：治疗溢出转化为等量护盾。',
+  '李代桃僵': '每场免死一次；3阶起：免死触发时为全体回复10%兵力。',
+  '顺手牵羊': '击杀回复8%+2%/阶兵力；3阶起：击杀时偷取目标1个增益和10%当前兵力。',
+  '打草惊蛇': '普攻有8%+3%/阶概率眩晕1回合；3阶起：被眩晕目标受到的伤害+15%。',
+  '借尸还魂': '阵亡时召唤一名帮手；3阶起：帮手继承阵亡者30%属性并立即行动一次。',
+  '调虎离山': '对受控目标伤害+4%/阶；3阶起：攻击受控目标时将其行动条清零。',
+  '欲擒故纵': '对满血目标伤害+4%/阶；3阶起：首次攻击满血目标时附加虚弱2回合。',
+  '抛砖引玉': '首回合伤害+5%/阶；3阶起：首回合结束时我方攻击最高者获得1次额外行动。',
+  '擒贼擒王': '暴击+2%/阶、穿透+1%/阶；3阶起：攻击敌方攻击最高者时倍率+30%。',
+  '釜底抽薪': '对医者伤害+5%/阶；3阶起：攻击医者时禁疗2回合。',
+  '混水摸鱼': '闪避+2%/阶；3阶起：闪避成功后偷取攻击者1个增益。',
+  '金蝉脱壳': '免死一次，低血时闪避+5%/阶；3阶起：免死触发时清除全部负面并隐身1回合。',
+  '关门捉贼': '对残血目标伤害+5%/阶；3阶起：击杀残血目标后本回合再行动一次。',
+  '远交近攻': '攻击+2%/阶；3阶起：攻击前排目标伤害+20%，攻击后排目标无视10%防御。',
+  '假道伐虢': '无视防御+3%/阶；3阶起：击杀后对相邻敌人造成50%溅射。',
+  '偷梁换柱': '免疫一次控制；3阶起：免疫控制时将控制转移给敌方随机1人。',
+  '指桑骂槐': '控制命中+3%/阶；3阶起：施加控制时额外使目标攻击-15%。',
+  '假痴不癫': '减伤+4%/阶、免疫一次控制；3阶起：被控制时改为回复15%兵力。',
+  '上屋抽梯': '击杀后行动条推进10%/阶；3阶起：击杀后使敌方全体行动条-15%。',
+  '树上开花': '每回合获得护盾（威仪×(0.3+0.1/阶)）；3阶起：护盾存在时我方全体减伤+8%。',
+  '反客为主': '受击反击+1%/阶，上限6%/阶；3阶起：反击时偷取攻击者10%攻击，持续2回合。',
+  '美人计': '控制持续+1回合、控制命中+2%/阶；3阶起：被魅惑的敌人攻击队友时伤害+30%。',
+  '空城计': '低血时闪避+5%/阶；3阶起：兵力低于30%时敌方全体下回合攻击-20%。',
+  '反间计': '开场使一名敌人混乱并易伤5%/阶；3阶起：混乱目标攻击队友时伤害+30%。',
+  '苦肉计': '自损伤害+5%/阶，低血增伤3%/阶；3阶起：每损失10%兵力暴击伤害+10%。',
+  '连环计': '伤害传递不衰减、灼烧传递+5%/阶；3阶起：传递时额外附加1层灼烧。',
+  '走为上': '速度+2%/阶、首回合不可被选中；3阶起：第3回合起每回合行动条+10%。'
 };
 let PICKER = null;
 function effLabel(eff) {
   return Object.entries(eff || {}).map(([k, v]) => `${STAT_NAMES[k] || k}+${Math.round(v * 100)}%`).join(' · ');
 }
 function buildItemPools() {
-  SKILL_DESC.clear(); SKILL_OWNER.clear(); SKILL_RARITY.clear();
+  SKILL_DESC.clear(); SKILL_OWNER.clear(); SKILL_RARITY.clear(); UNIT_TACTICS.clear();
   S.units.forEach(u => {
-    if (!['传奇', '绝世'].includes(u.rarity)) return;
     for (const t of ['被动', '特色']) {
       const sk = u.skills && u.skills[t];
       if (sk && sk.desc && !SKILL_DESC.has(sk.name)) {
@@ -150,6 +188,12 @@ function buildItemPools() {
         SKILL_RARITY.set(sk.name, u.rarity);
       }
     }
+  });
+  // 战法优先；没有战法的武将用奇谋兜底
+  S.units.forEach(u => {
+    const sk = u.skills && (u.skills['战法'] || u.skills['奇谋']);
+    if (!sk || !sk.name || UNIT_TACTICS.has(sk.name)) return;
+    UNIT_TACTICS.set(sk.name, { ...sk, owner: u.name, rarity: u.rarity, type: '战法' });
   });
 }
 /* 技能书是通用装备：把描述中的原武将名替换为“自身”，效果按当前装备者结算 */
@@ -168,6 +212,12 @@ function scaleSkillDesc(desc, tier) {
     (m, stat, sign, n) => stat + sign + num(n) + '%');
   return s;
 }
+function scaleSkillMult(mult, tier) {
+  if (!mult || mult === '—') return mult;
+  const n = parseFloat(String(mult).replace('%', ''));
+  if (isNaN(n)) return mult;
+  return `${Math.round(n * (1 + 0.12 * (tier - 1)))}%`;
+}
 function skillBookInfo(key) {
   const m = /^技能书·(\d+)阶·(.+)$/.exec(key || '');
   if (!m) return { key, tier: 1, skill: key || '', desc: '' };
@@ -180,7 +230,17 @@ function tacticBookInfo(key) {
   const m = /^战法书·(\d+)阶·(.+)$/.exec(key || '');
   if (!m) return { key, tier: 1, strat: key || '', desc: '' };
   const strat = m[2];
-  return { key, tier: Number(m[1]), strat, desc: STRATAGEMS[strat] || '三十六计' };
+  const tier = Number(m[1]);
+  const t = UNIT_TACTICS.get(strat);
+  if (t) {
+    const owner = t.owner || '';
+    let desc = t.desc || '';
+    if (owner && desc.includes(owner)) desc = desc.split(owner).join('自身');
+    return { key, tier, strat, name: strat, skill: true, owner,
+      main: t.main, sub: t.sub, mult: scaleSkillMult(t.mult, tier),
+      cd: t.cd, desc: scaleSkillDesc(desc, tier) };
+  }
+  return { key, tier, strat, desc: STRATAGEMS[strat] || '三十六计' };
 }
 const ITEM_TABLES = { artifact: ARTIFACTS };
 function relicDesc(key) {
@@ -214,7 +274,7 @@ const S = {
   ancientRun: null, ancientPhase: 1, affinity: {}, personalData: null, personalName: null, eggClicks: {},
   owned: [], gacha: { normal: { legend: 0, myth: 0, total: 0 }, limited: { legend: 0, myth: 0, total: 0 }, faction: { legend: 0, myth: 0, total: 0 }, newbie: { legend: 0, myth: 0, total: 0 }, event: { legend: 0, myth: 0, total: 0 } }, gachaFaction: '魏',
   tower: { floor: 1, best: 1 }, towerFloors: [], towerBuff: null, towerData: null, towerBuffData: null, shopStock: {},
-  support: [], bondDefs: [], bondTipPin: null, teams: null, teamModes: {},
+  support: [], bondDefs: [], bondTipPin: null, teams: null, teamModes: {}, formationId: '无',
   trials: null, trialData: null, trialState: { date: '', week: '', done: {} },
   worldBossData: null, worldBoss: { date: '', best: 0, bestPct: 0, claimed: [] },
   dungeonDaily: { date: '', counts: {} },
@@ -295,6 +355,7 @@ function loadFormation() {
     while (S.a.length < capA) S.a.push(null);
     S.support = (Array.isArray(f.support) ? f.support : [])
       .filter(n => S.owned.includes(n) && !S.a.includes(n)).slice(0, 3);
+    S.formationId = formationById(f.form) ? f.form : '无';
     S.b = (Array.isArray(f.b) ? f.b : []).slice(0, 5);
     if (f.levelId) {
       const lv = S.levels.find(x => x.id === f.levelId);
@@ -1118,7 +1179,8 @@ function starCap() { return Math.min(STAR_MAX, STAR_BASE + Math.floor((S.tower.b
 function starRemain() { return starCap() - teamStar(); }
 function saveFormation() {
   localStorage.setItem('sg_formation', JSON.stringify({
-    a: S.a, b: S.b, support: S.support || [], levelId: S.levelId, mode: S.mode, config: S.config
+    a: S.a, b: S.b, support: S.support || [], form: S.formationId || '无',
+    levelId: S.levelId, mode: S.mode, config: S.config
   }));
   saveTeamsActive();
 }
@@ -1135,11 +1197,12 @@ function loadTeams() {
       name: String(raw.name || `第${i + 1}队`).slice(0, 8),
       a: Array.isArray(raw.a) ? raw.a.slice(0, 8) : [],
       support: Array.isArray(raw.support) ? raw.support.filter(Boolean).slice(0, 3) : [],
+      form: formationById(raw.form) ? raw.form : '无',
     } : null);
   }
   let active = v && Number.isInteger(v.active) ? v.active : 0;
   if (active < 0 || active >= TEAM_PRESET_COUNT) active = 0;
-  if (!presets[active]) presets[active] = { name: `第${active + 1}队`, a: S.a.slice(0, 8), support: (S.support || []).slice(0, 3) };
+  if (!presets[active]) presets[active] = { name: `第${active + 1}队`, a: S.a.slice(0, 8), support: (S.support || []).slice(0, 3), form: S.formationId || '无' };
   S.teams = { active, presets };
   S.teamModes = (v && v.modes && typeof v.modes === 'object') ? v.modes : {};
   applyPreset(active, false);
@@ -1156,6 +1219,7 @@ function saveTeamsActive() {
   if (!p) return;
   p.a = (S.a || []).slice(0, 8);
   p.support = (S.support || []).slice(0, 3);
+  p.form = S.formationId || '无';
   if (S.mode && S.mode !== 'none' && S.mode !== 'lanes') S.teamModes[S.mode] = S.teams.active;
   saveTeams();
 }
@@ -1166,16 +1230,17 @@ function applyPreset(i, persist) {
   S.a = (p.a || []).filter(n => n && S.owned.includes(n)).slice(0, cap);
   while (S.a.length < cap) S.a.push(null);
   S.support = (p.support || []).filter(n => n && S.owned.includes(n) && !S.a.includes(n)).slice(0, 3);
+  S.formationId = formationById(p.form) ? p.form : '无';
   if (persist) saveFormation();
   if (TEAMS_READY) {
-    renderTeams(); renderPool(); renderTeamPresets();
+    renderTeams(); renderPool(); renderTeamPresets(); renderFormation();
   }
 }
 function switchTeamPreset(i) {
   if (!S.teams || i === S.teams.active) return;
   saveTeamsActive();
   S.teams.active = i;
-  if (!S.teams.presets[i]) S.teams.presets[i] = { name: `第${i + 1}队`, a: [], support: [] };
+  if (!S.teams.presets[i]) S.teams.presets[i] = { name: `第${i + 1}队`, a: [], support: [], form: '无' };
   applyPreset(i, true);
   saveTeams();
   flash(`切换到「${S.teams.presets[i].name}」`);
@@ -1197,6 +1262,27 @@ function renderTeamPresets() {
     b.onclick = () => switchTeamPreset(i);
     b.ondblclick = (e) => { e.preventDefault(); renameTeamPreset(i); };
   });
+}
+function renderFormation() {
+  const box = $('#formationSlots');
+  if (!box) return;
+  const cur = S.formationId || '无';
+  const opts = [{ id: '无', desc: '全队无阵法加成。' }].concat(FORMATIONS);
+  box.innerHTML = opts.map(f =>
+    `<button class="bond-chip${f.id === cur ? ' on' : ''}" data-form="${esc(f.id)}" title="${esc(f.desc)}">${esc(f.id)}${f.role ? `<em>${esc(f.role)}</em>` : ''}</button>`).join('');
+  box.querySelectorAll('[data-form]').forEach(b => { b.onclick = () => setFormation(b.dataset.form); });
+  const f = formationById(cur);
+  const nameEl = $('#formationName');
+  if (nameEl) nameEl.textContent = cur;
+  const descEl = $('#formationDesc');
+  if (descEl) descEl.textContent = f ? f.desc : '全队无阵法加成。';
+}
+function setFormation(id) {
+  S.formationId = id || '无';
+  if (S.teams && S.teams.presets[S.teams.active]) S.teams.presets[S.teams.active].form = S.formationId;
+  saveFormation();
+  renderFormation();
+  flash(S.formationId === '无' ? '已撤下阵法' : `阵法：${S.formationId}`);
 }
 function syncModePreset() {
   if (!S.teams || !S.teamModes) return;
@@ -1869,16 +1955,16 @@ function renderAchieveScreen(tab) {
 
 /* ---------------- 装备词条与套装 ---------------- */
 const EQUIP_SETS = [
-  { id: '破军', name: '破军', two: { atk: 0.08 }, four: 'kill_action', fourName: '乘胜追击', fourDesc: '击杀目标后立即额外行动一次' },
-  { id: '玄甲', name: '玄甲', two: { dr: 0.08 }, four: 'survive', fourName: '不屈', fourDesc: '首次受到致死伤害时以 20% 兵力存活' },
-  { id: '疾风', name: '疾风', two: { speed: 0.08 }, four: 'first_untarget', fourName: '先声夺人', fourDesc: '第一回合不可被选中' },
-  { id: '回春', name: '回春', two: { heal: 0.10 }, four: 'regen', fourName: '生生不息', fourDesc: '每回合恢复 4% 兵力' },
-  { id: '奇谋', name: '奇谋', two: { strategy_dmg: 0.10 }, four: 'strat_ramp', fourName: '运筹帷幄', fourDesc: '每回合战法伤害 +6%，最高 +30%' },
-  { id: '破甲', name: '破甲', two: { pen: 0.08 }, four: 'chase', fourName: '追击', fourDesc: '普攻后 30% 概率追加一次 60% 攻击' },
-  { id: '磐石', name: '磐石', two: { hp: 0.10 }, four: 'shield', fourName: '铁壁', fourDesc: '开场获得 12% 兵力护盾' },
-  { id: '虎贲', name: '虎贲', two: { atk: 0.06, crit: 0.05 }, four: 'counter', fourName: '反击', fourDesc: '每次受击后反击伤害逐步提高' },
-  { id: '青囊', name: '青囊', two: { heal: 0.10, hp: 0.06 }, four: 'revive', fourName: '续命', fourDesc: '友军阵亡时以 25% 兵力复活一次' },
-  { id: '军阵', name: '军阵', two: { dr: 0.10 }, four: 'dr5', fourName: '坚壁', fourDesc: '前 5 回合全体减伤 10%' },
+  { id: '破军', name: '破军', two: { atk: 0.1 }, four: 'kill_action', fourName: '乘胜追击', fourDesc: '击杀目标后立即额外行动一次（每回合1次），并对新目标伤害+20%。' },
+  { id: '玄甲', name: '玄甲', two: { dr: 0.1 }, four: 'survive', fourName: '不屈', fourDesc: '首次受到致死伤害时以30%兵力存活；触发后减伤+20%，持续2回合。' },
+  { id: '疾风', name: '疾风', two: { speed: 0.1 }, four: 'first_untarget', fourName: '先声夺人', fourDesc: '首回合不可被选中，且首次攻击必定暴击。' },
+  { id: '回春', name: '回春', two: { heal: 0.12 }, four: 'regen', fourName: '生生不息', fourDesc: '每回合回复5%兵力；溢出治疗转化为等量护盾。' },
+  { id: '奇谋', name: '奇谋', two: { strategy_dmg: 0.12 }, four: 'strat_ramp', fourName: '运筹帷幄', fourDesc: '每回合战法伤害+8%，最高+40%；满层时战法附带沉默1回合。' },
+  { id: '破甲', name: '破甲', two: { pen: 0.1 }, four: 'chase', fourName: '追击', fourDesc: '普攻后40%概率追加一次60%攻击；对破甲目标改为必定追击。' },
+  { id: '磐石', name: '磐石', two: { hp: 0.12 }, four: 'shield', fourName: '铁壁', fourDesc: '开场获得15%兵力护盾；护盾破碎时对周围敌人造成50%伤害。' },
+  { id: '虎贲', name: '虎贲', two: { atk: 0.08, crit: 0.06 }, four: 'counter', fourName: '反击', fourDesc: '每次受击后反击伤害+10%（最多+50%）；反击可暴击。' },
+  { id: '青囊', name: '青囊', two: { heal: 0.12, hp: 0.08 }, four: 'revive', fourName: '续命', fourDesc: '友军阵亡时以30%兵力复活一次（每场1次）；复活者获得护盾。' },
+  { id: '军阵', name: '军阵', two: { dr: 0.12 }, four: 'dr5', fourName: '坚壁', fourDesc: '前5回合全体减伤15%；第5回合起全体攻击+10%。' },
 ];
 const AFFIX_POOL = [
   { k: 'atk', name: '攻击', min: 0.02, max: 0.045 },
@@ -1943,14 +2029,14 @@ function setEquipSet(name, id) {
 }
 /* ---------------- 觉醒分支 / 转职 ---------------- */
 const BRANCHES = {
-  wushen: { name: '武神', desc: '攻击 +10%、暴击 +8%；击杀目标后立即额外行动一次' },
-  junshen: { name: '军神', desc: '减伤 +8%、兵力 +10%；首次受到致死伤害时以 20% 兵力存活' },
-  mousheng: { name: '谋圣', desc: '策略伤害 +12%；每回合开始回怒 10，首次受控免疫' },
-  renxin: { name: '仁心', desc: '治疗效果 +15%；每回合恢复 4% 兵力' },
-  jiying: { name: '疾影', desc: '速度 +8%、穿透 +8%；普攻后 30% 概率追击' },
-  panshi: { name: '磐石', desc: '兵力 +12%、减伤 +6%；受击反击伤害逐步提高' },
-  guimou: { name: '鬼谋', desc: '效果命中 +10%、策略伤害 +8%；普攻 12% 概率眩晕' },
-  yisheng: { name: '医圣', desc: '治疗 +12%、兵力 +8%；友军阵亡时以 25% 兵力复活一次' },
+  wushen: { name: '武神', desc: '攻击+12%、暴击率+10%；击杀后立即额外行动一次（每回合1次），并对新目标伤害+15%。' },
+  junshen: { name: '军神', desc: '减伤+10%、兵力+12%；首次致死以30%兵力存活；触发后全体减伤+15%，持续2回合。' },
+  mousheng: { name: '谋圣', desc: '策略伤害+15%；每回合开始回怒15；首次受控免疫，并将控制反弹给施法者1回合。' },
+  renxin: { name: '仁心', desc: '治疗效果+20%；每回合回复5%兵力；溢出治疗转化为等量护盾。' },
+  jiying: { name: '疾影', desc: '速度+10%、穿透+10%；普攻后40%概率追击60%伤害；击杀后行动条+30%。' },
+  panshi: { name: '磐石', desc: '兵力+15%、减伤+8%；受击反击伤害+10%（最多+50%）；反击可暴击。' },
+  guimou: { name: '鬼谋', desc: '效果命中+12%、策略伤害+10%；普攻20%概率眩晕1回合；对受控目标伤害+25%。' },
+  yisheng: { name: '医圣', desc: '治疗+15%、兵力+10%；友军阵亡时以30%兵力复活一次（每场1次）；复活者获得护盾。' },
 };
 function branchChoicesFor(name) {
   const r = ((S.by[name] || {}).role || '');
@@ -1987,13 +2073,22 @@ function unitProg(name) {
   return p;
 }
 function unitDupStar(name) { return Math.max(0, Math.min(10, Number((S.unitProgress[name] || {}).dupStar || 0))); }
+const STAR_REWARD = {
+  普通: { soul: 5, stone: 3 },
+  精良: { soul: 10, stone: 5 },
+  传奇: { soul: 20, stone: 10 },
+  绝世: { soul: 30, stone: 15 },
+};
 function gainDupStar(name) {
   const p = unitProg(name);
   const lv = Math.max(0, Math.min(10, p.dupStar || 0));
   if (lv >= 10) return null;
   p.dupStar = lv + 1;
-  saveUnitProgress();
-  return p.dupStar;
+  const rw = STAR_REWARD[(S.by[name] || {}).rarity] || STAR_REWARD.普通;
+  S.inventory['将魂'] = (S.inventory['将魂'] || 0) + rw.soul;
+  S.inventory['魂石'] = (S.inventory['魂石'] || 0) + rw.stone;
+  saveUnitProgress(); saveInventory();
+  return { star: p.dupStar, soul: rw.soul, stone: rw.stone };
 }
 /* 动态战力：基础战力 × 等级成长 × 突破/觉醒/装备/将星/升星/技能/神器 */
 function unitPower(u) {
@@ -2097,6 +2192,7 @@ function openItemPicker(name, type) {
     const archName = (ITEM_CATS[arch] || ITEM_CATS.support).name;
     html += `<div class="picker-hint">${esc(name)}为「${esc(u.role || '')}」，优先推荐${archName}类</div>`;
     if (type === 'skillBook') html += '<div class="picker-hint">技能书为通用装备：效果按当前武将结算，描述中的原武将名以「自身」显示。</div>';
+    if (type === 'tacticBook') html += '<div class="picker-hint">武将专属战法书装备后替换该武将当前战法；三十六计战法书为额外机制。</div>';
     const scored = keys.map(k => {
       const cat = itemCat(type, k);
       return { k, cat, score: fitScore(u, cat) };
@@ -2158,15 +2254,35 @@ function clearSlot(name, type) {
   flash(`已卸下 ${item}`);
 }
 
+const DECOMPOSE_REWARD = {
+  普通: { soul: 10, stone: 5 },
+  精良: { soul: 20, stone: 10 },
+  传奇: { soul: 50, stone: 20 },
+  绝世: { soul: 100, stone: 40 },
+};
+function decomposeBooks(name) {
+  const u = S.by[name] || {};
+  const tier = { 普通: 1, 精良: 2, 传奇: 3, 绝世: 4 }[u.rarity] || 1;
+  const books = [];
+  const seen = new Set();
+  for (const t of ['被动', '特色']) {
+    const sk = u.skills && u.skills[t];
+    if (!sk || !sk.name || seen.has(sk.name)) continue;
+    seen.add(sk.name);
+    books.push(`技能书·${tier}阶·${sk.name}`);
+  }
+  const zh = u.skills && (u.skills['战法'] || u.skills['奇谋']);
+  if (zh && zh.name) books.push(`战法书·${tier}阶·${zh.name}`);
+  return books;
+}
 function decomposeCore(name) {
   if (!S.owned.includes(name)) return null;
   if (S.owned.length <= 5) return null;
   if (sigilsOf(name).length) return null;
   if (expBusyNames().includes(name)) return null;
   const u = S.by[name] || {};
-  const tier = { 普通: 1, 精良: 2, 传奇: 3, 绝世: 4 }[u.rarity] || 1;
-  const stratList = Object.keys(STRATAGEMS);
-  const strat = stratList[Math.floor(Math.random() * stratList.length)];
+  const rw = DECOMPOSE_REWARD[u.rarity] || DECOMPOSE_REWARD.普通;
+  const books = decomposeBooks(name);
   const p = S.unitProgress[name];
   if (p) {
     for (const t of ['skillBook', 'tacticBook', 'artifact', 'relic']) {
@@ -2177,10 +2293,11 @@ function decomposeCore(name) {
   S.a = (S.a || []).map(n => n === name ? null : n);
   if (S.support) S.support = S.support.filter(n => n !== name);
   delete S.unitProgress[name];
-  const book = `战法书·${tier}阶·${strat}`;
-  S.inventory[book] = (S.inventory[book] || 0) + 1;
+  S.inventory['将魂'] = (S.inventory['将魂'] || 0) + rw.soul;
+  S.inventory['魂石'] = (S.inventory['魂石'] || 0) + rw.stone;
+  books.forEach(b => { S.inventory[b] = (S.inventory[b] || 0) + 1; });
   S.achieve.stats.decomposes = (S.achieve.stats.decomposes || 0) + 1;
-  return book;
+  return { soul: rw.soul, stone: rw.stone, books };
 }
 function decomposeUnit(name) {
   if (!S.owned.includes(name)) return;
@@ -2188,14 +2305,16 @@ function decomposeUnit(name) {
   if (sigilsOf(name).length) { flash(`该武将身负 ${sigilsOf(name).length} 枚将星印记，不可分解`); return; }
   if (expBusyNames().includes(name)) { flash('该武将正在内政派遣中，暂不可分解'); return; }
   const u = S.by[name] || {};
-  const tier = { 普通: 1, 精良: 2, 传奇: 3, 绝世: 4 }[u.rarity] || 1;
-  if (!confirm(`确定分解 ${name}？\n将获得 战法书·${tier}阶，该武将永久消失。`)) return;
-  const book = decomposeCore(name);
-  if (!book) { flash('无法分解该武将'); return; }
+  const rw = DECOMPOSE_REWARD[u.rarity] || DECOMPOSE_REWARD.普通;
+  const books = decomposeBooks(name);
+  const gain = `将魂${rw.soul}、魂石${rw.stone}${books.length ? '、' + books.join('、') : ''}`;
+  if (!confirm(`确定分解 ${name}？\n将获得 ${gain}，该武将永久消失。`)) return;
+  const r = decomposeCore(name);
+  if (!r) { flash('无法分解该武将'); return; }
   saveInventory(); saveOwned(); saveFormation(); saveUnitProgress(); saveAchieve();
   $('#detail').hidden = true;
   renderRoster(); renderPool(); renderBag();
-  flash(`已分解 ${name}，获得 ${book}`);
+  flash(`已分解 ${name}，获得 将魂${r.soul}、魂石${r.stone}${r.books.length ? '、' + r.books.join('、') : ''}`);
 }
 function batchEligibleUnits() {
   const busy = expBusyNames();
@@ -2232,11 +2351,12 @@ function confirmBatchDecompose() {
   if (names.length > S.owned.length - 5) { flash('至少保留 5 名武将，请减少勾选'); return; }
   if (!confirm(`确定批量分解 ${names.length} 名武将？该操作不可撤销。`)) return;
   const books = [];
-  names.forEach(n => { const b = decomposeCore(n); if (b) books.push(b); });
+  let soul = 0, stone = 0;
+  names.forEach(n => { const b = decomposeCore(n); if (b) { books.push(b); soul += b.soul; stone += b.stone; } });
   saveInventory(); saveOwned(); saveFormation(); saveUnitProgress(); saveAchieve();
   closeBatchModal();
   renderRoster(); renderPool(); renderBag();
-  flash(`批量分解完成：${books.length} 名武将`);
+  flash(`批量分解完成：${books.length} 名武将，将魂+${soul}、魂石+${stone}`);
 }
 
 
@@ -2678,7 +2798,7 @@ function sweepTarget() {
   return null;
 }
 function sweepCap(mode) {
-  return mode === 'tower' ? 1 : mode === 'ancient' ? 20 : mode === 'secret' ? 10 : 50;
+  return mode === 'tower' ? 50 : mode === 'ancient' ? 20 : mode === 'secret' ? 10 : 50;
 }
 function sweepCost(t) {
   if (!t) return 0;
@@ -3349,18 +3469,20 @@ const AudioSys = (() => {
   }
 
   // ---- 角色语音：游卡原声（死亡 + 技能句），按角色名读取 voice/manifest.json ----
-  const VOICE_MANIFEST = '/voice/manifest.json?v=20261204mp3';
-  let voiceMap = null, voiceLoading = false, voiceNow = null;
-  const voiceBufs = {}, voicePending = {}, voiceLast = {};
+  const VOICE_MANIFEST = '/voice/manifest.json?v=20261209a';
+  let voiceMap = null, voiceLoading = false, voiceNow = null, voiceNowEl = null, voiceMapPromise = null;
+  const voiceBufs = {}, voicePending = {}, voiceLast = {}, voiceEls = {}, voiceBlobs = {};
 
   function loadVoices() {
-    if (voiceMap || voiceLoading) return;
+    if (voiceMap) return Promise.resolve(voiceMap);
+    if (voiceMapPromise) return voiceMapPromise;
     voiceLoading = true;
-    fetch(VOICE_MANIFEST)
+    voiceMapPromise = fetch(VOICE_MANIFEST)
       .then(r => r.ok ? r.json() : null)
-      .then(j => { voiceMap = (j && j.units) || {}; })
-      .catch(() => { voiceMap = {}; })
-      .then(() => { voiceLoading = false; });
+      .then(j => { voiceMap = (j && j.units) || {}; return voiceMap; })
+      .catch(() => { voiceMap = {}; return voiceMap; })
+      .then(m => { voiceLoading = false; document.documentElement.dataset.voice = Object.keys(m).length ? 'ok' : 'fail'; return m; });
+    return voiceMapPromise;
   }
 
   // 技能句按顺序对应 战法/奇谋/特色，其余归为“语音”
@@ -3386,6 +3508,7 @@ const AudioSys = (() => {
   }
 
   function stopVoice() {
+    if (voiceNowEl) { try { voiceNowEl.pause(); } catch (e) { /* ignore */ } voiceNowEl = null; }
     if (!voiceNow) return;
     const v = voiceNow; voiceNow = null;
     try {
@@ -3394,57 +3517,71 @@ const AudioSys = (() => {
     } catch (e) { /* ignore */ }
   }
 
-  function startVoice(file, opt) {
-    const key = '/voice/' + encodeURIComponent(file);
-    const fire = (buf) => {
-      if (!buf || !ctx || ctx.state !== 'running') return;
-      stopVoice();
-      const src = ctx.createBufferSource(); src.buffer = buf;
-      const g = ctx.createGain(); g.gain.value = 1.6;
-      let n = g;
-      if (ctx.createStereoPanner) {
-        const p = ctx.createStereoPanner();
-        p.pan.value = opt && opt.pan !== undefined ? opt.pan : 0;
-        g.connect(p); n = p;
+  // 兜底通道：WebAudio 不可用时用 <audio> 播。为保证安卓 WebView 稳定，
+// 先 fetch 成 Blob 再播放（Blob 走内存，不依赖 HTTP Range / 流式解码）。
+  function playVoiceByEl(key, vol) {
+    try {
+      let a = voiceEls[key];
+      if (!a) { a = new Audio(); a.preload = 'auto'; voiceEls[key] = a; }
+      const go = () => {
+        try { a.currentTime = 0; } catch (e) { /* ignore */ }
+        a.volume = Math.max(0, Math.min(1, vol));
+        if (voiceNow) {
+          const old = voiceNow; voiceNow = null;
+          try { old.src.stop(); } catch (e) { /* ignore */ }
+        }
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
+        voiceNowEl = a;
+        document.documentElement.dataset.voiceEl = '1';
+      };
+      if (voiceBlobs[key]) {
+        if (a.src !== voiceBlobs[key]) a.src = voiceBlobs[key];
+        go();
+        return true;
       }
-      n.connect(sfxBus);
-      voiceNow = { src, gain: g };
-      src.onended = () => { if (voiceNow && voiceNow.src === src) voiceNow = null; };
-      src.start();
-    };
-    if (voiceBufs[key]) return fire(voiceBufs[key]);
-    if (voicePending[key]) return voicePending[key].then(fire);
-    voicePending[key] = fetch(key)
-      .then(r => r.ok ? r.arrayBuffer() : null)
-      .then(ab => ab ? new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)) : null)
-      .then(b => { if (b) voiceBufs[key] = b; return b; })
-      .catch(() => null)
-      .then(b => { voicePending[key] = null; fire(b); });
+      fetch(key)
+        .then(r => r.ok ? r.blob() : Promise.reject(new Error('http ' + r.status)))
+        .then(b => {
+          if (!b || !b.size) throw new Error('empty');
+          const u = URL.createObjectURL(b);
+          voiceBlobs[key] = u;
+          a.src = u;
+          go();
+          document.documentElement.dataset.voiceBlob = 'ok';
+        })
+        .catch(() => {
+          // 第二兜底：直接给 URL（本地服务已支持 Range）
+          a.src = key;
+          go();
+          document.documentElement.dataset.voiceBlob = 'fallback';
+        });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function startVoice(file, opt) {
+    return playVoiceByEl('/voice/' + encodeURIComponent(file),
+      Math.min(1, 0.88 * (typeof sfxVol === 'number' ? sfxVol : 0.9)));
   }
 
   function voice(unit, slot, opt) {
     if (!ctx) ensure();
-    if (!ctx) return;
-    // 首次点击时上下文可能还在 resume，稍后重试一次，避免第一次试听没声音
-    if (ctx.state === 'suspended') {
-      try { ctx.resume(); } catch (e) { /* ignore */ }
-      const o0 = opt || {};
-      if (!o0._retry) {
-        const o2 = Object.assign({}, o0, { _retry: 1 });
-        setTimeout(() => { try { voice(unit, slot, o2); } catch (e) { /* ignore */ } }, 220);
-      }
+    const o = opt || {};
+    // 清单未就绪时等一次，避免开局第一句被丢掉
+    if (!voiceMap) {
+      loadVoices().then(() => { try { voice(unit, slot, o); } catch (e) { /* ignore */ } });
       return;
     }
-    if (ctx.state !== 'running') return;
-    loadVoices();
-    const o = opt || {};
     const file = o.file || voiceFile(unit, slot);
     if (!file) return;
-    const now = ctx.currentTime * 1000;
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     const gap = slot === '死亡' ? 1200 : 5000;
     if (!o.preview && voiceLast[unit] && now - voiceLast[unit] < gap) return;
     // 同一时刻只放一条；死亡语音可打断普通台词
-    if (!o.preview && voiceNow) {
+    if (!o.preview && (voiceNow || voiceNowEl)) {
       if (slot === '死亡') stopVoice(); else return;
     }
     voiceLast[unit] = now;
@@ -4686,7 +4823,7 @@ function doGacha(count) {
     const dup = S.owned.includes(u.name);
     if (dup) {
       const ds = gainDupStar(u.name);
-      if (ds) results.push({ unit: u, dup: true, starUp: true, star: ds });
+      if (ds) results.push({ unit: u, dup: true, starUp: true, star: ds.star, soul: ds.soul, stone: ds.stone });
       else {
         const soul = { 普通: 5, 精良: 10, 传奇: 30, 绝世: 80 }[rar];
         S.inventory['将魂'] = (S.inventory['将魂'] || 0) + soul;
@@ -4703,7 +4840,7 @@ function doGacha(count) {
     if (!S.owned.includes(u.name)) { S.owned.push(u.name); claimCodexGift(u.name); results[9] = { unit: u, dup: false }; }
     else {
       const ds = gainDupStar(u.name);
-      if (ds) results[9] = { unit: u, dup: true, starUp: true, star: ds };
+      if (ds) results[9] = { unit: u, dup: true, starUp: true, star: ds.star, soul: ds.soul, stone: ds.stone };
       else { S.inventory['将魂'] = (S.inventory['将魂'] || 0) + 10; results[9] = { unit: u, dup: true, soul: 10, maxed: true }; }
     }
   }
@@ -4714,7 +4851,7 @@ function doGacha(count) {
   box.innerHTML = results.map(r => {
     const cls = r.unit.rarity === '绝世' ? ' myth' : r.unit.rarity === '传奇' ? ' legend' : '';
     return `<div class="gacha-card${cls}${r.dup ? '' : ' new'}">
-      <div class="tag">${r.starUp ? '升星 ' + r.star + '★' : r.dup ? '将魂+' + r.soul : '新'}</div>
+      <div class="tag">${r.starUp ? `升星 ${r.star}★ · 魂+${r.soul} 石+${r.stone}` : r.dup ? '将魂+' + r.soul : '新'}</div>
       <img src="${thumb(r.unit.name)}" alt="${esc(r.unit.name)}">
       <div class="gn">${esc(r.unit.name)}</div></div>`;
   }).join('');
@@ -5326,6 +5463,7 @@ function renderTeams() {
   renderSupport();
   renderBondPanel();
   renderTroopPanel();
+  renderFormation();
 }
 
 function fillTeam(n) {
@@ -5789,6 +5927,18 @@ function bind() {
   $('#pull1').onclick = () => doGacha(1);
   $('#pull10').onclick = () => doGacha(10);
   $('#towerChallenge').onclick = challengeTower;
+  if ($('#towerSweepQuick')) {
+    $('#towerSweepQuick').querySelectorAll('[data-tower-sweep]').forEach(b => {
+      b.onclick = () => {
+        openSweepFor('tower');
+        if (S.sweep) {
+          const max = Math.min(sweepCap('tower'), sweepRemaining(sweepTarget()));
+          S.sweep.count = Math.max(1, Math.min(Number(b.dataset.towerSweep) || 10, max));
+          renderSweepModal();
+        }
+      };
+    });
+  }
   if ($('#towerSweep')) $('#towerSweep').onclick = async () => {
     await ensureTowerFloors((S.tower.floor || 1) + 10);
     openSweepFor('tower');
@@ -6127,7 +6277,7 @@ function laneTeams() {
   const out = [];
   for (let i = 0; i < 3; i++) {
     const p = S.teams && S.teams.presets[i];
-    out.push({ name: (p && p.name) || `第${i + 1}队`, a: ((p && p.a) || []).filter(n => n && S.owned.includes(n)).slice(0, 5) });
+    out.push({ name: (p && p.name) || `第${i + 1}队`, a: ((p && p.a) || []).filter(n => n && S.owned.includes(n)).slice(0, 5), form: formationById(p && p.form) ? p.form : '无' });
   }
   return out;
 }
@@ -6138,7 +6288,7 @@ function renderLanesScreen() {
   if ($('#lanesLeft')) $('#lanesLeft').textContent = `今日剩余 ${lanesLeft()}/${LANES_DAILY_CAP} 次 · 最好 ${S.lanes.best || 0}/3 胜`;
   if ($('#lanesTeams')) {
     $('#lanesTeams').innerHTML = teams.map((t, i) => {
-      return `<div class="lane-team${t.a.length < 5 ? ' bad' : ''}"><b>${esc(t.name)}</b><span>${t.a.length}/5 · ${t.a.length ? t.a.map(esc).join('、') : '未编队'}</span>
+      return `<div class="lane-team${t.a.length < 5 ? ' bad' : ''}"><b>${esc(t.name)}</b><span>${t.a.length}/5 · ${t.a.length ? t.a.map(esc).join('、') : '未编队'}${t.form !== '无' ? ' · ' + esc(t.form) : ''}</span>
         <button class="mini ghost" data-lane-edit="${i}">编队</button></div>`;
     }).join('');
     $('#lanesTeams').querySelectorAll('[data-lane-edit]').forEach(b => {
@@ -6176,14 +6326,16 @@ async function startLanes() {
   try {
     for (let i = 0; i < 3; i++) {
       const ln = data.lanes[i], a = teams[i].a;
+      const laneBody = {
+        a, b: ln.enemies, seed: (laneHash() + i * 7919) >>> 0,
+        level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip,
+        enemy_config: { level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip },
+        player_progress: buildPlayerProgress(a),
+      };
+      applyFormation(laneBody, teams[i].form);
       const r = await fetch('/api/battle', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          a, b: ln.enemies, seed: (laneHash() + i * 7919) >>> 0,
-          level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip,
-          enemy_config: { level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip },
-          player_progress: buildPlayerProgress(a),
-        }),
+        body: JSON.stringify(laneBody),
       });
       const d = await r.json();
       if (d.error) throw new Error(d.error);
@@ -6325,6 +6477,12 @@ async function startBattle() {
     body.enemy_config = S.secretData.config;
     body.player_buffs = S.secret.buffs || [];
     body.player_specials = (S.secret.relics || []).map(r => r.effect).filter(Boolean);
+  }
+  applyFormation(body, S.formationId);
+  const bf = $('#battleFormation');
+  if (bf) {
+    bf.hidden = !S.formationId || S.formationId === '无';
+    bf.textContent = bf.hidden ? '' : S.formationId;
   }
   const pp = buildPlayerProgress(teamA);
   if (Object.keys(pp).length) body.player_progress = pp;
