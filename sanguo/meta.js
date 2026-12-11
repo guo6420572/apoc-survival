@@ -34,18 +34,24 @@ function storyChoiceOptions(id) {
     { id: 'talent', name: '广纳贤才', desc: '招贤令与铜钱', reward: { '招贤令': 1 + Math.floor(ch / 15), '铜钱': 3000 + 500 * ch } },
   ];
 }
+/* 开局只讲核心三步；其余系统在解锁时提示，全文保留在 MANUAL_STEPS 供后续“玩法手册”使用 */
+const MANUAL_STEPS = [
+  { title: '主城', text: '上方是资源与体力，下方是入口。先点「征战」开始主线。' },
+  { title: '征战', text: '选择关卡后进入编队。每章第 1/5/10 关为固定阵容，第 10 关必有 BOSS。' },
+  { title: '编队', text: '常规上阵 5 人，前排先承伤，后排输出；队伍星力上限初始 10。' },
+  { title: '战斗', text: '战斗自动进行，可切手动、暂停、加速或跳过。' },
+  { title: '养成与装备', text: '突破 5 段解锁技能栏，觉醒 6 星解锁战法栏；技能书来自战斗，战法书来自分解武将。' },
+  { title: '任务与奇遇', text: '「任务」领主线/日常奖励；「游历」每日 10 次、每次 10 体力触发奇遇。' },
+  { title: '羁绊与助阵', text: '主力满员后可上助阵；助阵不参战，只计入羁绊。' },
+  { title: '试炼与世界首领', text: '「试炼」每日/每周轮换；「世界首领」每日按伤害领档位奖励。' },
+  { title: '内政与好感', text: '「内政」派武将挂机，离线也计时；详情可查看好感与个人传。' },
+  { title: '赛季与功勋', text: '「功勋」含成就/收集/称号；「赛季」每周目标与积分奖励。' },
+  { title: '秘境与无尽', text: '「秘境」十层分支地图；「无尽」每波三选一强化。' },
+];
 const TUTORIAL_STEPS = [
-  { title: '主城', text: '这里是你的主城。上方是资源与体力，下方是征战、招募、商城等入口。先点「征战」开始主线。' },
-  { title: '征战', text: '选择关卡后进入编队。每章第 1/5/10 关为固定阵容，第 10 关必有 BOSS；通关解锁下一关。' },
-  { title: '编队', text: '常规上阵 5 人，上古副本 8 人。编队页可保存 5 套队伍预设，点击队名切换、双击改名；每个玩法会记住上次用的队伍。每名武将有星力（普通1-3、精良2-5、传奇3-6、绝世4-8），队伍星力上限初始 10，将星塔每 10 层 +1，最高 39；前排先承伤，后排输出。' },
-  { title: '战斗', text: '战斗自动进行，可切手动、暂停、加速或跳过。中间是日志，两侧是双方每名武将的输出/承伤/治疗。' },
-  { title: '养成与装备', text: '突破 5 段解锁技能栏，觉醒 6 星解锁战法栏；技能书来自战斗，战法书来自分解武将，神器用碎片合成。' },
-  { title: '任务与奇遇', text: '「任务」领主线/日常奖励；「游历」每日 10 次、每次 10 体力触发奇遇；「剧情」首阅按章给奖，读完后还要做一次章节抉择。' },
-  { title: '羁绊与助阵', text: '编队页会显示当前已触发的羁绊；主力满员后，点左侧武将会进入「助阵」。助阵不参战，但计入羁绊。悬停/点击羁绊可看条件与效果。' },
-  { title: '试炼与世界首领', text: '主城「试炼」每日/每周轮换，按条件组队；每日三场共享一条战场规则，周常首领带专属机制。「世界首领」每日按伤害领档位奖励，战败也计入伤害。' },
-  { title: '内政与好感', text: '「内政」派出武将执行数小时任务，离线也计时；武将详情可查看好感、赠礼并开启个人传。' },
-  { title: '赛季与功勋', text: '「功勋」里有成就/收集/塔里程碑/称号；「赛季」每周目标与积分奖励可持续领取。' },
-  { title: '秘境与无尽', text: '「秘境」是十层分支地图，遭遇/精英/凶险/事件/招募/遗物可选；「无尽」每波三选一强化，挑战历史最高波次。' },
+  { title: '主城', text: '上方是资源与体力，下方是「征战」。先点征战开始主线。' },
+  { title: '征战', text: '选关后进入编队，常规上阵 5 人；前排先承伤，后排输出。' },
+  { title: '战斗', text: '战斗自动进行，可加速或跳过；打完继续下一关。' },
 ];
 function scaleReward(rw, mult) {
   const out = {};
@@ -928,7 +934,9 @@ function renderQuestScreen(tab) {
   } else if (S.taskTab === 'chapter') {
     renderChapterTab(list);
   } else {
-    list.innerHTML = DAILY_TASKS.map(q => {
+    const gates = { d_recruit: 'recruit', d_upgrade: 'growth', d_tower: 'tower', d_encounter: 'travel' };
+    const daily = DAILY_TASKS.filter(q => (typeof featureUnlocked !== 'function') || featureUnlocked(gates[q.id] || 'quest'));
+    list.innerHTML = daily.map(q => {
       const cur = Math.min(q.need, S.tasks.counters[q.key] || 0);
       const done = cur >= q.need;
       const claimed = (S.tasks.dailyClaimed || []).includes(q.id);
@@ -1063,6 +1071,7 @@ function chapterSweepResult(lv, times, team) {
 
 function travel() {
   if (!S.started) return;
+  if (typeof guardFeature === 'function' && !guardFeature('travel')) return;
   if (typeof travelLeft === 'function' && travelLeft() <= 0) {
     flash(`今日游历次数已用完（${TRAVEL_DAILY_CAP}/日），明日再来`);
     return;

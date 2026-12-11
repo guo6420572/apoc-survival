@@ -173,6 +173,12 @@ input:focus,select:focus{border-color:rgba(227,194,125,.65);box-shadow:0 0 0 3px
   box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 6px 16px rgba(0,0,0,.32);position:relative;overflow:hidden}
 .home-tiles button::before{content:"";position:absolute;inset:0;opacity:.08;pointer-events:none;
   background-image:url('assets/ui/阵营纹样/群雄_兽面卷草.png');background-size:cover;background-position:center}
+.home-tiles button.locked{opacity:.42;filter:grayscale(1);cursor:not-allowed}
+.home-tiles button.locked:hover{transform:none;border-color:rgba(201,167,105,.18);box-shadow:none}
+.tile-lock{position:absolute;right:6px;top:5px;font-style:normal;font-size:9px;line-height:1.4;
+  color:#cdbf9e;background:rgba(10,8,5,.72);border:1px solid rgba(201,167,105,.28);
+  border-radius:999px;padding:0 5px;pointer-events:none}
+#nav button.locked{opacity:.36;filter:grayscale(1)}
 .home-tiles button:hover{transform:translateY(-2px);border-color:rgba(227,194,125,.5);
   box-shadow:0 12px 26px rgba(0,0,0,.45),0 0 18px rgba(227,194,125,.08)}
 .tile-ico{position:relative;width:34px;height:34px;flex:0 0 auto;display:grid;place-items:center;border-radius:9px;
@@ -190,6 +196,8 @@ input:focus,select:focus{border-color:rgba(227,194,125,.65);box-shadow:0 0 0 3px
 .home-info b{color:var(--gold-hi);font-weight:600}
 .home-info .mini{margin-top:6px;margin-right:6px;padding:5px 12px;border-radius:999px;font-size:12px}
 .home-info .info-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0}
+.home-info .next-unlock{padding:6px 7px;border-radius:9px;background:rgba(227,194,125,.07);
+  border:1px solid rgba(227,194,125,.22)}
 .home-info .info-row .seal{width:20px;height:20px;font-size:12px;border-radius:50%}
 .home-info .info-label{color:var(--muted-2);font-size:12px}
 .home-info .info-actions{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
