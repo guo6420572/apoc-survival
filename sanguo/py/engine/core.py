@@ -365,6 +365,47 @@ def _compat_talent(text):
     return text
 
 
+def _sig_faction_all(u, val):
+    u.start_faction_boost = max(getattr(u, 'start_faction_boost', 0.0), val)
+
+
+def _sig_ganglie(u):
+    per, cap = u.counter_ramp or (0.0, 0.0)
+    u.counter_ramp = (max(per, 0.10), max(cap, 0.50))
+
+
+def _sig_mingzhen(u):
+    mult, down, turns = u.start_aoe or (0, 0.0, 0)
+    u.start_aoe = (mult, max(down, 0.10), max(turns, 2))
+
+
+SIGNATURE_TALENTS = {
+    '刚烈': _sig_ganglie,
+    '宗亲': lambda u: (_sig_faction_all(u, 0.10), setattr(u, 'survive_lethal', max(u.survive_lethal, 0.01))),
+    '天人将军': lambda u: setattr(u, 'dr_low_hp', 0.05),
+    '坚壁': lambda u: (setattr(u, 'team_dr_first5', (3, 0.15)), setattr(u, 'late_atk', (3, 0.15))),
+    '睚眦': lambda u: setattr(u, 'on_hit_weaken', (0.8, 0.10)),
+    '沉稳': lambda u: (setattr(u, 'control_resist', u.control_resist + 0.30), setattr(u, 'self_regen', u.self_regen + 0.05)),
+    '忠勇': lambda u: setattr(u, 'ally_dr', max(u.ally_dr, 0.30)),
+    '火烧赤壁': lambda u: (setattr(u, 'team_burn_bonus', u.team_burn_bonus + 0.30), setattr(u, 'dot_spread', max(u.dot_spread, 0.50))),
+    '儒将之风': lambda u: (u.perm.__setitem__('strategy_dmg', u.perm['strategy_dmg'] + 0.15), setattr(u, 'self_dr', u.self_dr + 0.10), setattr(u, 'team_dr_first5', (1, 0.20))),
+    '制衡': lambda u: (setattr(u, 'team_rage_start', max(u.team_rage_start, 20)), setattr(u, 'team_atk', u.team_atk + 0.10)),
+    '名震天下': lambda u: (_sig_mingzhen(u), setattr(u, 'team_control_resist', u.team_control_resist + 0.10)),
+    '弓腰姬': lambda u: (setattr(u, 'team_wu_female_atk', 0.05), setattr(u, 'extra_hit', (0.50, 0.50))),
+    '火势蔓延': lambda u: (setattr(u, 'dot_spread', 1.0), setattr(u, 'transfer_no_decay', True)),
+    '神亭': lambda u: setattr(u, 'chain_bonus', max(u.chain_bonus, 0.20)),
+    '流离': lambda u: (setattr(u, 'immune_control_once', True), setattr(u, 'self_regen', u.self_regen + 0.05)),
+    '苦肉': lambda u: setattr(u, 'self_damage_bonus', max(u.self_damage_bonus, 0.30)),
+    '幻术': lambda u: (setattr(u, 'random_control_dur', 1), setattr(u, 'team_control_bonus', u.team_control_bonus + 0.25), setattr(u, 'summon_boost', (0.35, 1))),
+    '闭月': lambda u: (setattr(u, 'self_regen', u.self_regen + 0.05), setattr(u, 'team_effect_hit_aura', u.team_effect_hit_aura + 0.05)),
+    '离间': lambda u: (setattr(u, 'start_confuse', (1, 0.20)), setattr(u, 'friendly_fire_bonus', 0.30)),
+    '暴虐': lambda u: (setattr(u, 'kill_heal', (15, 0)), setattr(u, 'kill_permanent', (8, 99)), setattr(u, 'self_dr', u.self_dr - 0.10)),
+    '名门': lambda u: (_sig_faction_all(u, 0.08), setattr(u, 'team_rage_gain', u.team_rage_gain + 0.15)),
+    '死斗': lambda u: (setattr(u, 'talent_deathmatch', True), setattr(u, 'self_dr', u.self_dr + 0.30)),
+    '公台': lambda u: (setattr(u, 'chain_bonus', max(u.chain_bonus, 0.12)), setattr(u, 'team_debuff_vuln', u.team_debuff_vuln + 0.08)),
+}
+
+
 class Unit:
     def __init__(self, rec, skills, talents, level=None):
         level = LEVEL if level is None else level
@@ -418,6 +459,8 @@ class Unit:
         self.kill_heal = None
         self.kill_confuse = False   # 借刀杀人：击杀后使敌方攻击最高者叛变1回合
         self.kill_steal = False     # 顺手牵羊：击杀后偷取1个增益+10%兵力
+        self.late_atk = None        # 坚壁：第N回合后自身攻击加成
+        self.talent_deathmatch = False  # 死斗：天赋触发的死斗
         self.kill_permanent = None
         self.kill_crit = False
         self.extra_action_on_kill = False
@@ -626,6 +669,8 @@ class Unit:
         for t in self.talent_texts:
             name = t['name']
             text = _compat_talent(t['desc'] or '')
+            if name in SIGNATURE_TALENTS:
+                continue
             if name in MECH:
                 nums = [float(x) for x in re.findall(r'(\d+(?:\.\d+)?)', text)]
                 self.flags[name] = nums
@@ -658,6 +703,9 @@ class Unit:
                 for stat, val in parse_static_buffs(text, skip_team=True):
                     self._add_perm(stat, val)
             self._parse_signature(text)
+        for t in self.talent_texts:
+            if t['name'] in SIGNATURE_TALENTS:
+                SIGNATURE_TALENTS[t['name']](self)
 
     def _parse_special_talent(self, text):
         fields = ['kill_damage','round_end_damage','round_start_shield','round_start_heal','round_start_rage','rage_zero','ally_dr','low_hp','high_hp','crit_reduce','first_round_bonus','kill_permanent','multi_hit_bonus','backline_bonus','per_status','survive_lethal','kill_heal','kill_crit','extra_action_on_kill','cd_rage','free_skill','death_damage','death_team_atk','team_survive','buff_dur','buff_boost','dot_dur','summon_boost','immune_control',
@@ -1907,6 +1955,9 @@ class Battle:
                     for a in team:
                         if a.faction == '吴':
                             a.perm['atk'] += u.team_wu_female_atk * cnt
+        for u in self.units:
+            if getattr(u, 'talent_deathmatch', False):
+                self.start_deathmatch(u, '死斗2回合')
         # 首回合不可选中 / 开场召唤
         for u in self.units:
             if u.first_round_untargetable:
@@ -2640,6 +2691,8 @@ class Battle:
             raw *= 1 + (src.flags.get('乘胜追击') or [0])[0] / 100.0
         if src.kill_damage and getattr(src, 'chengsheng_turn', 0):
             raw *= 1 + src.kill_damage[0] / 100.0
+        if src.late_atk and self.round > src.late_atk[0]:
+            raw *= 1 + src.late_atk[1]
         if src.low_hp and src.hp / max(1, src.max_hp) < src.low_hp[0] / 100.0:
             if src.low_hp[1] == '攻击' or src.low_hp[1] == '全属性':
                 raw *= 1 + src.low_hp[2] / 100.0
