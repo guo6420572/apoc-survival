@@ -1689,6 +1689,8 @@ input,select{background:rgba(20,14,9,.9);border-color:rgba(190,146,80,.4)}
 .sweep-info b{color:var(--gold-hi)}
 .sweep-note{font-size:11px;color:var(--green)}
 .sweep-counts{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+.sweep-quick{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.sweep-quick .chip{padding:5px 10px;font-size:12px}
 .sweep-counts .chip{padding:5px 10px;font-size:12px}
 .sweep-counts .chip.active{border-color:var(--gold);color:var(--gold-hi);background:rgba(227,194,125,.14)}
 .sweep-log{margin:6px 0 2px;max-height:210px;overflow:auto;border-top:1px solid var(--line-soft);padding-top:6px;font-size:11px;color:var(--muted)}

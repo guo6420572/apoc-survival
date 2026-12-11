@@ -2696,7 +2696,7 @@ function sweepTarget() {
   return null;
 }
 function sweepCap(mode) {
-  return mode === 'tower' ? 1 : mode === 'ancient' ? 20 : mode === 'secret' ? 10 : 50;
+  return mode === 'tower' ? 50 : mode === 'ancient' ? 20 : mode === 'secret' ? 10 : 50;
 }
 function sweepCost(t) {
   if (!t) return 0;
@@ -5824,6 +5824,18 @@ function bind() {
   $('#pull1').onclick = () => doGacha(1);
   $('#pull10').onclick = () => doGacha(10);
   $('#towerChallenge').onclick = challengeTower;
+  if ($('#towerSweepQuick')) {
+    $('#towerSweepQuick').querySelectorAll('[data-tower-sweep]').forEach(b => {
+      b.onclick = () => {
+        openSweepFor('tower');
+        if (S.sweep) {
+          const max = Math.min(sweepCap('tower'), sweepRemaining(sweepTarget()));
+          S.sweep.count = Math.max(1, Math.min(Number(b.dataset.towerSweep) || 10, max));
+          renderSweepModal();
+        }
+      };
+    });
+  }
   if ($('#towerSweep')) $('#towerSweep').onclick = async () => {
     await ensureTowerFloors((S.tower.floor || 1) + 10);
     openSweepFor('tower');
