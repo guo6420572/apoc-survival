@@ -416,6 +416,8 @@ class Unit:
         self.per_status = None
         self.kill_damage = None
         self.kill_heal = None
+        self.kill_confuse = False   # 借刀杀人：击杀后使敌方攻击最高者叛变1回合
+        self.kill_steal = False     # 顺手牵羊：击杀后偷取1个增益+10%兵力
         self.kill_permanent = None
         self.kill_crit = False
         self.extra_action_on_kill = False
@@ -2890,6 +2892,19 @@ class Battle:
             src.forced_crit = 1
         if src.kill_atk:
             src.perm['atk'] += src.kill_atk
+        if src.kill_confuse:
+            foes = [a for a in self.units if a.alive and a.side != src.side]
+            if foes:
+                tgt = max(foes, key=lambda a: a.stats.get('武勇', 0) * (1 + a.perm.get('atk', 0)))
+                tgt.status['混乱'] = max(tgt.status.get('混乱', 0), 1)
+                tgt.friendly_fire_bonus = max(getattr(tgt, 'friendly_fire_bonus', 0.0), 0.30)
+                self.ev('confuse', unit=tgt.name, side=tgt.side)
+        if src.kill_steal:
+            src.hp = min(src.max_hp, src.hp + src.max_hp * 0.10)
+            foes = [a for a in self.units if a.alive and a.side != src.side and getattr(a, 'buffs', None)]
+            if foes:
+                don = max(foes, key=lambda a: len(a.buffs))
+                src.buffs.append(don.buffs.pop())
 
     def _kill(self, u, killer, depth):
         if u.flags.get('不屈') is not None and '不屈' in u.flags and not u.unyielding_used:

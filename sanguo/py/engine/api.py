@@ -85,6 +85,8 @@ def apply_stratagem(u, strat, tier):
         u.ignore_row_first = True; u.backline_bonus += 0.03 * t
     elif strat == '借刀杀人':
         u.kill_permanent = (int(2 * t), 99)
+        if t >= 3:
+            u.kill_confuse = True
     elif strat == '以逸待劳':
         u.self_regen += 0.02 * t; u.self_dr += 0.02 * t
     elif strat == '趁火打劫':
@@ -103,6 +105,8 @@ def apply_stratagem(u, strat, tier):
         u.survive_lethal = max(u.survive_lethal, 0.01)
     elif strat == '顺手牵羊':
         u.kill_heal = (8 + 2 * t, 1)
+        if t >= 3:
+            u.kill_steal = True
     elif strat == '打草惊蛇':
         u.basic_stun = (0.08 + 0.03 * t, 1)
     elif strat == '借尸还魂':
