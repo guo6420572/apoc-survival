@@ -67,8 +67,59 @@ const FORMATIONS = [
   { id: '锥形阵', role: '斩', desc: '锥锋破阵：全体攻击 +10%，击杀后再行动，且每次击杀永久攻击 +5%。' },
   { id: '衡轭阵', role: '谋', desc: '衡轭运谋：全体策略伤害 +15%、每回合开始怒气 +20，但全体速度 -5%。' },
 ];
+/* 功能开放节奏：按主线通关数逐步开放；stage=通关第 N 关后开放 */
+const FEATURES = {
+  campaign: { name: '征战', stage: 0 },
+  roster: { name: '武将', stage: 0 },
+  quest: { name: '任务', stage: 0 },
+  recruit: { name: '招募', stage: 2 },
+  story: { name: '剧情', stage: 3 },
+  growth: { name: '养成', stage: 5 },
+  bag: { name: '背包', stage: 7 },
+  support: { name: '羁绊助阵', stage: 8 },
+  shop: { name: '商城', stage: 9 },
+  tower: { name: '将星塔', stage: 10 },
+  dungeon: { name: '副本', stage: 12 },
+  codex: { name: '图鉴', stage: 15 },
+  zhenfa: { name: '阵法', stage: 20 },
+  expedition: { name: '内政', stage: 25 },
+  travel: { name: '游历', stage: 30 },
+  trial: { name: '试炼', stage: 35 },
+  achieve: { name: '功勋', stage: 45 },
+  worldboss: { name: '世界首领', stage: 55 },
+  season: { name: '赛季', stage: 65 },
+  secret: { name: '秘境', stage: 80 },
+  survival: { name: '无尽', stage: 100 },
+  lanes: { name: '三路会战', stage: 120 },
+  ancient: { name: '上古', stage: 150 },
+};
+function featureUnlocked(id) {
+  const f = FEATURES[id];
+  return !f || (S.progress.unlocked || 1) > f.stage;
+}
+function featureNeed(id) {
+  const f = FEATURES[id];
+  if (!f) return 0;
+  return Math.max(0, f.stage + 1 - (S.progress.unlocked || 1));
+}
+function guardFeature(id) {
+  if (featureUnlocked(id)) return true;
+  const f = FEATURES[id];
+  if (f) flash(`通关第 ${f.stage} 关后开放「${f.name}」`);
+  return false;
+}
+function nextUnlockFeature() {
+  let best = null;
+  Object.keys(FEATURES).forEach(id => {
+    const f = FEATURES[id];
+    if (f.stage <= 0 || featureUnlocked(id)) return;
+    if (!best || f.stage < best.stage) best = { id, ...f, remain: featureNeed(id) };
+  });
+  return best;
+}
 function formationById(id) { return FORMATIONS.find(f => f.id === id) || null; }
 function applyFormation(body, formId) {
+  if (!featureUnlocked('zhenfa')) { body.formation = '无'; return; }
   const f = formationById(formId || S.formationId);
   body.formation = f ? f.id : '无';
 }
@@ -275,6 +326,7 @@ const S = {
   owned: [], gacha: { normal: { legend: 0, myth: 0, total: 0 }, limited: { legend: 0, myth: 0, total: 0 }, faction: { legend: 0, myth: 0, total: 0 }, newbie: { legend: 0, myth: 0, total: 0 }, event: { legend: 0, myth: 0, total: 0 } }, gachaFaction: '魏',
   tower: { floor: 1, best: 1 }, towerFloors: [], towerBuff: null, towerData: null, towerBuffData: null, shopStock: {},
   support: [], bondDefs: [], bondTipPin: null, teams: null, teamModes: {}, formationId: '无',
+  unlockSeen: [], unlocksReady: false,
   trials: null, trialData: null, trialState: { date: '', week: '', done: {} },
   worldBossData: null, worldBoss: { date: '', best: 0, bestPct: 0, claimed: [] },
   dungeonDaily: { date: '', counts: {} },
@@ -346,6 +398,73 @@ function loadUnitProgress() {
   catch (e) { S.unitProgress = {}; }
 }
 function saveUnitProgress() { localStorage.setItem('sg_units', JSON.stringify(S.unitProgress)); }
+function loadUnlocks() {
+  try {
+    const v = JSON.parse(localStorage.getItem('sg_unlocks') || 'null');
+    if (v) {
+      S.unlockSeen = Array.isArray(v.seen) ? v.seen : [];
+      S.unlocksReady = true;
+    }
+  } catch (e) { /* ignore */ }
+}
+function saveUnlocks() {
+  localStorage.setItem('sg_unlocks', JSON.stringify({ seen: S.unlockSeen || [] }));
+}
+function initUnlockState() {
+  const all = Object.keys(FEATURES).filter(featureUnlocked);
+  if (!S.unlocksReady) {
+    // 新档只记开局功能；老档按当前进度全部标记已看，避免重新上课
+    S.unlockSeen = (S.progress.unlocked || 1) > 1
+      ? all.slice()
+      : all.filter(id => FEATURES[id].stage <= 0);
+    S.unlocksReady = true;
+    saveUnlocks();
+    return;
+  }
+  const fresh = all.filter(id => !S.unlockSeen.includes(id));
+  if (fresh.length) {
+    S.unlockSeen.push(...fresh);
+    saveUnlocks();
+    if (S.started) flash(`新功能开放：${fresh.map(id => FEATURES[id].name).join('、')}`);
+  }
+}
+function renderFeatureLocks() {
+  document.querySelectorAll('#homeScreen .home-tiles button[data-go]').forEach(b => {
+    const f = FEATURES[b.dataset.go];
+    if (!f) return;
+    const ok = featureUnlocked(b.dataset.go);
+    b.classList.toggle('locked', !ok);
+    let tag = b.querySelector('.tile-lock');
+    if (!ok) {
+      if (!tag) { tag = document.createElement('i'); tag.className = 'tile-lock'; b.appendChild(tag); }
+      tag.textContent = `${f.stage}关`;
+      b.title = `通关第 ${f.stage} 关开放`;
+    } else {
+      if (tag) tag.remove();
+      b.removeAttribute('title');
+    }
+  });
+  document.querySelectorAll('#nav button[data-nav]').forEach(b => {
+    const f = FEATURES[b.dataset.nav];
+    if (!f) return;
+    const ok = featureUnlocked(b.dataset.nav);
+    b.classList.toggle('locked', !ok);
+    b.title = ok ? '' : `通关第 ${f.stage} 关开放`;
+  });
+  const more = $('#homeMore');
+  if (more) {
+    const sec = [...document.querySelectorAll('#cityMore button[data-go]')];
+    const on = sec.filter(b => featureUnlocked(b.dataset.go)).length;
+    const moreOpen = !$('#cityMore').hidden;
+    if (!moreOpen) more.textContent = `更多玩法（已开 ${on}/${sec.length}）`;
+  }
+}
+function nextUnlockCard() {
+  const f = nextUnlockFeature();
+  if (!f) return '';
+  return `<div class="info-row next-unlock"><i class="seal" data-ch="锁"></i><b>下一目标</b><span class="info-label">再通关 ${f.remain} 关，开放「${esc(f.name)}」</span></div>
+    <div class="info-actions"><button class="mini" onclick="showScreen('campaign')">前往主线</button></div>`;
+}
 function loadFormation() {
   try {
     const f = JSON.parse(localStorage.getItem('sg_formation') || 'null');
@@ -1266,6 +1385,12 @@ function renderTeamPresets() {
 function renderFormation() {
   const box = $('#formationSlots');
   if (!box) return;
+  if (!featureUnlocked('zhenfa')) {
+    box.innerHTML = '<span class="bond-empty">通关第 20 关后开放阵法</span>';
+    const nEl = $('#formationName'); if (nEl) nEl.textContent = '未开放';
+    const dEl = $('#formationDesc'); if (dEl) dEl.textContent = '阵法随主线推进开放，全队生效。';
+    return;
+  }
   const cur = S.formationId || '无';
   const opts = [{ id: '无', desc: '全队无阵法加成。' }].concat(FORMATIONS);
   box.innerHTML = opts.map(f =>
@@ -1278,6 +1403,7 @@ function renderFormation() {
   if (descEl) descEl.textContent = f ? f.desc : '全队无阵法加成。';
 }
 function setFormation(id) {
+  if (!guardFeature('zhenfa')) return;
   S.formationId = id || '无';
   if (S.teams && S.teams.presets[S.teams.active]) S.teams.presets[S.teams.active].form = S.formationId;
   saveFormation();
@@ -1344,6 +1470,10 @@ function hideBondTip(force) {
 function renderBondPanel() {
   const box = $('#bondPanel');
   if (!box) return;
+  if (!featureUnlocked('support')) {
+    box.innerHTML = '<div class="bond-head"><span>羁绊与助阵</span></div><div class="bond-empty">通关第 8 关后开放</div>';
+    return;
+  }
   const list = (S.bondDefs || []).map(b => ({ b, n: bondHave(b) }))
     .filter(x => x.n > 0)
     .sort((x, y) => ((y.n >= y.b.need) - (x.n >= x.b.need)) ||
@@ -1356,6 +1486,7 @@ function renderBondPanel() {
   if (btn) btn.onclick = autoSupport;
 }
 function autoSupport() {
+  if (!guardFeature('support')) return;
   const cap = 3;
   const pool = S.units.filter(u => S.owned.includes(u.name) && !S.a.includes(u.name));
   const chosen = [];
@@ -1381,6 +1512,10 @@ function autoSupport() {
 function renderSupport() {
   const box = $('#teamSupport');
   if (!box) return;
+  if (!featureUnlocked('support')) {
+    box.innerHTML = '<div class="bond-empty">通关第 8 关后开放助阵</div>';
+    return;
+  }
   box.innerHTML = '';
   for (let i = 0; i < 3; i++) {
     const n = S.support[i];
@@ -3659,6 +3794,7 @@ async function init() {
   loadAffinity();
   loadMeta();
   syncViewToProgress();
+  loadUnlocks();
   loadFormation();
   loadTeams();
   loadAncientRun();
@@ -3739,8 +3875,12 @@ function resetGame() {
   S.dungeonDaily = { date: '', counts: {} }; saveDungeonDaily();
   S.travel = { date: '', count: 0 }; saveTravel();
   S.lanes = { date: '', used: 0, best: 0 }; S.lanesData = null; saveLanes();
-  S.teams = { active: 0, presets: Array.from({ length: TEAM_PRESET_COUNT }, (_, i) => ({ name: `第${i + 1}队`, a: [], support: [] })) };
-  S.teamModes = {}; saveTeams();
+  S.teams = { active: 0, presets: Array.from({ length: TEAM_PRESET_COUNT }, (_, i) => ({ name: `第${i + 1}队`, a: [], support: [], form: '无' })) };
+  S.teamModes = {};
+  S.formationId = '无';
+  S.unlockSeen = []; S.unlocksReady = false;
+  try { localStorage.removeItem('sg_unlocks'); } catch (e) { /* ignore */ }
+  saveTeams();
   S.config = { level: 1, bt: 0, aw: 0, equip: 0 }; syncPlayerLevel();
   S.volume = 1; S.chapter = 1;
   saveProgress(); saveClears(); saveInventory(); saveUnitProgress(); saveFormation(); saveConfig(); saveOwned(); saveGacha(); saveTower(); saveStamina(); saveSecret(); saveSeason(); saveShopStock();
@@ -4446,26 +4586,6 @@ function renderSeason() {
 }
 
 function claimStamina(i) {
-  const qt = $('#questTracker');
-  if (qt) {
-    const qs = [
-      ['主线', Math.max(0, (S.progress.unlocked || 1) - 1), 700, 'campaign'],
-      ['图鉴', S.owned.length, S.units.length, 'codex'],
-      ['将星塔', ...towerProgress(), 'tower']
-    ];
-    const advisor = owned.find(u => /军师|谋主|术士/.test(u.role || '')) || owned[1] || owned[0];
-    const av = advisor ? `/portrait_thumb/${encodeURIComponent(advisor.name)}` : '';
-    qt.innerHTML = `<div class="quest-scroll">
-      <div class="qs-avatar" style="background-image:url('${av}')"></div>
-      <div class="qs-body">
-        <div class="qs-head"><b>${advisor ? esc(advisor.name) : '军师'}</b><span>军师谏言</span></div>
-        <p>主公，主线已至第 ${unlocked} 关，在册 ${S.owned.length} 将。可先出征，或往招贤馆扩充阵容。</p>
-        <div class="qs-tasks">${qs.map(([name, cur, max, go]) => {
-          const p = Math.min(100, cur / max * 100).toFixed(1);
-          return `<span onclick="showScreen('${go}')"><em>${name}</em><i><b style="width:${p}%"></b></i><u>${cur}/${max}</u></span>`;
-        }).join('')}</div>
-      </div></div>`;
-  }
   const today = new Date().toISOString().slice(0, 10);
   if (S.stamina.claimDate !== today) { S.stamina.claimDate = today; S.stamina.claims = [false, false]; }
   if (S.stamina.claims[i]) { flash('今日已领取'); return; }
@@ -4477,6 +4597,7 @@ function claimStamina(i) {
 
 function showScreen(name) {
   if (!S.started) return;
+  if (!guardFeature(name)) return;
   if (name === 'codex') { openCodex(); return; }
   S.screen = name;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.nav === name));
@@ -4598,6 +4719,8 @@ function towerProgress() {
 }
 
 function renderHome() {
+  initUnlockState();
+  renderFeatureLocks();
   const owned = S.owned.map(n => S.by[n]).filter(Boolean).sort((a, b) => unitPower(b) - unitPower(a));
   const picks = owned.slice(0, 3);
   const art = picks.map(u => `<div class="art" style="background-image:url('/portrait_thumb/${encodeURIComponent(u.name)}')"></div>`).join('');
@@ -4621,14 +4744,18 @@ function renderHome() {
       ['主线', Math.max(0, (S.progress.unlocked || 1) - 1), 700, 'campaign'],
       ['图鉴', S.owned.length, S.units.length, 'codex'],
       ['将星塔', ...towerProgress(), 'tower']
-    ];
+    ].filter(x => featureUnlocked(x[3]));
     const advisor = owned.find(u => /军师|谋主|术士/.test(u.role || '')) || owned[1] || owned[0];
     const av = advisor ? `/portrait_thumb/${encodeURIComponent(advisor.name)}` : '';
+    const nf = nextUnlockFeature();
+    const advice = nf
+      ? `再通关 ${nf.remain} 关，开放「${nf.name}」。先把主线推上去。`
+      : `主公，主线已至第 ${unlocked} 关，在册 ${S.owned.length} 将。可先出征，或往招贤馆扩充阵容。`;
     qt.innerHTML = `<div class="quest-scroll">
       <div class="qs-avatar" style="background-image:url('${av}')"></div>
       <div class="qs-body">
         <div class="qs-head"><b>${advisor ? esc(advisor.name) : '军师'}</b><span>军师谏言</span></div>
-        <p>主公，主线已至第 ${unlocked} 关，在册 ${S.owned.length} 将。可先出征，或往招贤馆扩充阵容。</p>
+        <p>${advice}</p>
         <div class="qs-tasks">${qs.map(([name, cur, max, go]) => {
           const p = Math.min(100, cur / max * 100).toFixed(1);
           return `<span onclick="showScreen('${go}')"><em>${name}</em><i><b style="width:${p}%"></b></i><u>${cur}/${max}</u></span>`;
@@ -4640,7 +4767,7 @@ function renderHome() {
   const today = new Date().toISOString().slice(0, 10);
   if (S.stamina.claimDate !== today) { S.stamina.claimDate = today; S.stamina.claims = [false, false]; }
   const cs = S.stamina.claims || [false, false];
-  $('#homeInfo').innerHTML = `
+  $('#homeInfo').innerHTML = nextUnlockCard() + `
     <div class="info-row"><i class="seal" data-ch="饷"></i><b>每日军饷</b><span class="info-label">领取体力，整军再战</span></div>
     <div class="info-actions">
       <button class="mini" ${cs[0] ? 'disabled' : ''} onclick="claimStamina(0)">${cs[0] ? '已领取' : '领取体力 60'}</button>
@@ -5080,6 +5207,7 @@ async function challengeTower() {
 }
 
 function openCodex() {
+  if (S.started && !guardFeature('codex')) return;
   S.codexReturn = (S.screen === 'codex' ? 'campaign' : S.screen) || 'campaign';
   S.screen = 'codex';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.nav === 'codex'));
@@ -5242,14 +5370,15 @@ function openDetail(name) {
   $('#detailActions').innerHTML = `<button class="start mini" onclick="growthFromDetail('${esc(name)}')">前往养成</button>
     <button class="ghost mini" onclick="teamFromDetail('${esc(name)}')">编入我军</button>
     ${(window.AudioSys && AudioSys.voiceLines(name).length) ? `<button class="ghost mini" onclick="previewVoice('${esc(name)}','战法')" title="试听角色语音">语音试听</button>` : ''}
-    <button class="ghost mini" onclick="openBag()">背包</button>
+    ${featureUnlocked('bag') ? '<button class="ghost mini" onclick="openBag()">背包</button>' : ''}
     ${ownedNow ? `<button class="ghost mini" onclick="decomposeUnit('${esc(name)}')">分解</button>` : ''}`;
   renderDetailSlots(name);
-  const _unitBonds = bondsForUnit(u.name);
+  const _bondsOn = featureUnlocked('support');
+  const _unitBonds = _bondsOn ? bondsForUnit(u.name) : [];
   $('#detailBonds').innerHTML = '<div class="dl">羁绊</div>' + (_unitBonds.length
     ? `<div class="bond-chips">${_unitBonds.map(b => bondChipHtml(b, bondHave(b))).join('')}</div>
        <div class="row">上阵/助阵中同时拥有对应武将即可触发；悬停或点击查看条件与效果。</div>`
-    : '<div class="row">暂无羁绊组合。</div>');
+    : `<div class="row">${_bondsOn ? '暂无羁绊组合。' : '通关第 8 关后开放羁绊。'}</div>`);
   const bioText = u.bio || '暂无传记。';
   const bioCmt = u.comment || '';
   renderDetailAffinity(name);
@@ -5738,10 +5867,10 @@ function renderBag(tab) {
   }
   box.innerHTML = html || '<div class="bag-empty">该分类暂无物品</div>';
 }
-function openBag() { renderBag(); $('#bag').hidden = false; }
+function openBag() { if (!guardFeature('bag')) return; renderBag(); $('#bag').hidden = false; }
 
 /* 存档导出 / 导入：只处理游戏数据键，画质与音量等设置不随存档走 */
-const SAVE_KEYS = ['sg_config', 'sg_progress', 'sg_clears', 'sg_inventory', 'sg_units', 'sg_formation', 'sg_owned', 'sg_gacha', 'sg_tower', 'sg_stamina', 'sg_secret', 'sg_season', 'sg_shop', 'sg_story', 'sg_tasks', 'sg_chapters', 'sg_relics', 'sg_trials', 'sg_achieve', 'sg_affinity', 'sg_worldboss', 'sg_expedition', 'sg_survival', 'sg_ancientrun', 'sg_newbie', 'sg_codexgift', 'sg_artifacts', 'sg_dungeon_daily', 'sg_travel', 'sg_teams', 'sg_lanes'];
+const SAVE_KEYS = ['sg_config', 'sg_progress', 'sg_clears', 'sg_inventory', 'sg_units', 'sg_formation', 'sg_owned', 'sg_gacha', 'sg_tower', 'sg_stamina', 'sg_secret', 'sg_season', 'sg_shop', 'sg_story', 'sg_tasks', 'sg_chapters', 'sg_relics', 'sg_trials', 'sg_achieve', 'sg_affinity', 'sg_worldboss', 'sg_expedition', 'sg_survival', 'sg_ancientrun', 'sg_newbie', 'sg_codexgift', 'sg_artifacts', 'sg_dungeon_daily', 'sg_travel', 'sg_teams', 'sg_lanes', 'sg_unlocks'];
 
 function saveSummary() {
   let n = 0, bytes = 0;
@@ -5852,7 +5981,9 @@ function bind() {
   if (homeMore && cityMore) {
     const applyHomeMore = (open) => {
       cityMore.hidden = !open;
-      homeMore.textContent = open ? '收起更多玩法' : '更多玩法（14）';
+      const secBtns = [...document.querySelectorAll('#cityMore button[data-go]')];
+      const on = secBtns.filter(x => !x.classList.contains('locked')).length;
+      homeMore.textContent = open ? '收起更多玩法' : `更多玩法（已开 ${on}/${secBtns.length}）`;
       homeMore.setAttribute('aria-expanded', open ? 'true' : 'false');
     };
     applyHomeMore(localStorage.getItem('sg_home_more') === '1');
@@ -5910,10 +6041,14 @@ function bind() {
   };
   $('#menuCodex').onclick = () => { openCodex(); };
   document.querySelectorAll('#nav button').forEach(b => {
-    b.onclick = () => showScreen(b.dataset.nav);
+    b.onclick = () => {
+      if (!guardFeature(b.dataset.nav)) return;
+      showScreen(b.dataset.nav);
+    };
   });
   document.querySelectorAll('.home-tiles button').forEach(b => {
     b.onclick = () => {
+      if (!guardFeature(b.dataset.go)) return;
       if (b.dataset.go === 'codex') openCodex();
       else if (b.dataset.go === 'travel') travel();
       else if (b.dataset.go === 'bag') openBag();
@@ -6409,9 +6544,9 @@ async function startBattle() {
   const body = { a: teamA, b: S.b, seed: Math.floor(Math.random() * 1e9), level: playerLevel(), bt: 0, aw: 0, equip: 0 };
   const supA = (S.support || []).filter(n => !teamA.includes(n)).slice(0, 3);
   if (supA.length) body.support = supA;
-  const _actBonds = isSecret ? secretActiveBonds()
+  const _actBonds = !featureUnlocked('support') ? [] : (isSecret ? secretActiveBonds()
     : isAncient ? bondsForNames([...teamA, ...supA])
-      : activeBondsList();
+      : activeBondsList());
   if (_actBonds.length) {
     body.bonds = _actBonds.map(b => b.id);
     const kinds = new Set(S.achieve.stats.bondKinds || []);
@@ -6481,8 +6616,9 @@ async function startBattle() {
   applyFormation(body, S.formationId);
   const bf = $('#battleFormation');
   if (bf) {
-    bf.hidden = !S.formationId || S.formationId === '无';
-    bf.textContent = bf.hidden ? '' : S.formationId;
+    const showForm = featureUnlocked('zhenfa') && S.formationId && S.formationId !== '无';
+    bf.hidden = !showForm;
+    bf.textContent = showForm ? S.formationId : '';
   }
   const pp = buildPlayerProgress(teamA);
   if (Object.keys(pp).length) body.player_progress = pp;
