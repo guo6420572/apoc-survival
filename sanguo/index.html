@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="favicon-64.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#121e1c">
-<link rel="stylesheet" href="style.css?v=20261206a">
+<link rel="stylesheet" href="style.css?v=20261214sys4">
 </head>
 <body>
 <div id="app">
@@ -329,6 +329,11 @@
     <div class="panel teams" id="formationPanel">
       <div id="formationLevel" class="formation-level">未选择关卡 · 请先前往征战</div>
       <div id="teamPresets" class="team-presets"></div>
+      <div class="bond-panel formation-panel">
+        <div class="bond-head"><span>阵法 <b id="formationName">无</b></span><em>全队生效 · 随编队预设保存</em></div>
+        <div id="formationSlots" class="formation-slots"></div>
+        <div id="formationDesc" class="formation-desc">全队无阵法加成。</div>
+      </div>
       <div class="team-head">
         <h2>我军 <span id="acount">0/5</span> <span id="starcount" class="star-cost">星力 0/10</span></h2>
         <button id="clearA" class="mini">清空</button>
@@ -382,7 +387,7 @@
     </div>
   </div>
   <div id="teamHud" class="team-hud">
-    <div class="th-side ally"><span>我军</span><div class="th-bar"><i id="thAllyHp"></i></div><b id="thAllyRage">0</b></div>
+    <div class="th-side ally"><span>我军</span><em id="battleFormation" class="battle-formation" hidden></em><div class="th-bar"><i id="thAllyHp"></i></div><b id="thAllyRage">0</b></div>
     <div class="th-side enemy"><span>敌军</span><div class="th-bar"><i id="thEnemyHp"></i></div><b id="thEnemyRage">0</b></div>
   </div>
   <div id="enemyRow" class="row-cards"></div>
@@ -520,7 +525,7 @@
     </div>
     <input id="importFile" type="file" accept="application/json,.json" hidden>
     <div class="bmenu-actions"><button id="clearSave" class="ghost">清空本地存档</button></div>
-    <div class="build-tag">构建 v20261213sys3 · 将星塔10/20/50层扫荡</div>
+    <div class="build-tag">构建 v20261214sys4 · 分解升星与阵法</div>
   </div>
 </div>
 
@@ -649,7 +654,7 @@
 <script src="hero_show_data.js?v=20261123z14"></script>
 <script src="hero_show.js?v=20261127z15"></script>
 <script src="meta.js?v=20261206a"></script>
-<script src="app.js?v=20261213sys3"></script>
+<script src="app.js?v=20261214sys4"></script>
 
 </body>
 </html>

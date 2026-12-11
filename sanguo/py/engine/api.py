@@ -25,13 +25,30 @@ def _load_data_cached(path, mtime):
     return core.load_data(path)
 
 
+# 战法书按技能名反查原始技能数据（专属战法书替换战法时用）
+_SKILL_INDEX = {}
+
+
+def _build_skill_index(skills):
+    idx = {}
+    for by_type in (skills or {}).values():
+        for sk in (by_type or {}).values():
+            name = sk.get('name')
+            if name and name not in idx:
+                idx[name] = sk
+    return idx
+
+
 def load_game_data(path=None):
     p = os.path.abspath(path or core.DEFAULT_DATA)
     try:
         mtime = os.path.getmtime(p)
     except OSError:
         mtime = 0.0
-    return _load_data_cached(p, mtime)
+    data = _load_data_cached(p, mtime)
+    global _SKILL_INDEX
+    _SKILL_INDEX = _build_skill_index(data[1])
+    return data
 
 
 def _apply_buffs(u, buffs):
@@ -266,6 +283,51 @@ def _apply_bonds(u, bonds):
         apply_bond(u, bond)
 
 
+def _apply_formation(units, fid):
+    """阵法：按阵型给全队施加机制，位置效果在 assign_rows 之后生效。"""
+    if not fid or fid == '无':
+        return
+    for i, u in enumerate(units):
+        lead = (i == 0)
+        if fid == '鱼鳞阵':
+            if u.row == 'front':
+                u.perm['dr'] += 0.15
+            else:
+                u.perm['atk'] += 0.10
+            u.perm['hp'] += 0.05
+        elif fid == '长蛇阵':
+            u.perm['speed'] += 0.12
+            u.first_round_speed += 0.20
+            if lead:
+                u.round_start_rage = max(u.round_start_rage or 0, 10)
+        elif fid == '锋矢阵':
+            u.perm['atk'] += 0.15
+            u.perm['pen'] += 0.10
+            u.perm['dr'] -= 0.06
+        elif fid == '鹤翼阵':
+            u.ignore_row_first = True
+            if lead:
+                u.team_backline_bonus += 0.25
+        elif fid == '方圆阵':
+            u.perm['dr'] += 0.15
+            u.perm['speed'] -= 0.08
+            if lead:
+                u.round_start_shield = max(u.round_start_shield or 0, 0.15)
+        elif fid == '雁行阵':
+            u.perm['dodge'] += 0.12
+            u.on_dodge_counter = max(u.on_dodge_counter, 0.80)
+        elif fid == '锥形阵':
+            u.perm['atk'] += 0.10
+            u.extra_action_on_kill = True
+            u.kill_atk += 0.05
+        elif fid == '衡轭阵':
+            u.perm['strategy_dmg'] += 0.15
+            u.perm['speed'] -= 0.05
+            if lead:
+                u.round_start_rage = max(u.round_start_rage or 0, 20)
+        u._finalize()
+
+
 def _apply_progress(u, prog):
     """把玩家的技能等级、装备等级与技能书/战法书/神器/秘宝/印记应用到单位。"""
     if not prog:
@@ -347,8 +409,24 @@ def _apply_progress(u, prog):
     if isinstance(sb, dict) and sb.get('desc'):
         u.apply_extra_skill(sb['desc'])
     tb = prog.get('tacticBook')
-    if isinstance(tb, dict) and tb.get('strat'):
-        apply_stratagem(u, tb['strat'], tb.get('tier', 1))
+    if isinstance(tb, dict):
+        if tb.get('skill'):
+            # 武将专属战法书：装备后替换该武将的战法
+            sk_name = tb.get('name') or tb.get('strat') or '战法'
+            src = _SKILL_INDEX.get(sk_name) or {}
+            base = dict(u.skills.get('战法') or u.skills.get('奇谋') or {})
+            base.update({
+                'name': sk_name,
+                'type': '战法',
+                'main': tb.get('main') or src.get('main') or base.get('main') or '武勇',
+                'sub': tb.get('sub') or src.get('sub') or base.get('sub') or '机变',
+                'mult': tb.get('mult') or src.get('mult'),
+                'desc': tb.get('desc') or src.get('desc') or '',
+                'cd': tb.get('cd') or src.get('cd') or 0,
+            })
+            u.skills['战法'] = base
+        elif tb.get('strat'):
+            apply_stratagem(u, tb['strat'], tb.get('tier', 1))
     eff = ARTIFACT_EFFECTS.get(prog.get('artifact'))
     if eff:
         try:
@@ -389,7 +467,7 @@ def _apply_progress(u, prog):
 def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
                   config_a=None, config_b=None, progress_a=None, progress_b=None,
                   buffs_a=None, buffs_b=None, bonds_a=None, bonds_b=None,
-                  combos_a=None, data_path=None):
+                  formation_a=None, combos_a=None, data_path=None):
     """创建一场未结算的战斗，供手动/单步会话使用。"""
     ca = {'level': level, 'bt': bt, 'aw': aw, 'equip': equip}
     if config_a:
@@ -433,6 +511,8 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
             if u.side == 1:
                 _apply_bonds(u, bonds_b)
                 u._finalize()
+    if formation_a:
+        _apply_formation([u for u in units if u.side == 0 and not u.is_summon], formation_a)
     bt = core.Battle(units, seed=seed)
     bt.combos_a = list(combos_a or [])
     return bt
@@ -441,13 +521,14 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
 def run_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
                config_a=None, config_b=None, progress_a=None, progress_b=None,
                buffs_a=None, buffs_b=None, bonds_a=None, bonds_b=None,
-               combos_a=None, data_path=None):
+               formation_a=None, combos_a=None, data_path=None):
     """跑完一场战斗，返回胜方/回合/事件流。双方可分别配置等级/突破/觉醒/装备。"""
     bt_obj = create_battle(team_a, team_b, seed=seed, level=level, bt=bt, aw=aw,
                            equip=equip, config_a=config_a, config_b=config_b,
                            progress_a=progress_a, progress_b=progress_b,
                            buffs_a=buffs_a, buffs_b=buffs_b,
                            bonds_a=bonds_a, bonds_b=bonds_b,
+                           formation_a=formation_a,
                            combos_a=combos_a, data_path=data_path)
     state = bt_obj.state_units()
     winner = bt_obj.run()

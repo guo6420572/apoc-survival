@@ -305,7 +305,8 @@ for r in sorted(RECORDS, key=lambda x: (ORDER.get(x['稀有度'], 9), x['编号'
         'stats': {k: int(round(r[k] * _scale)) for k in core.SIX},
         'growth': {k: int(round(r[k + '成长'] * _scale)) for k in core.SIX},
         'power': r['战力系数'],
-        'skills': {t: {'name': sk['name'], 'mult': sk['mult'], 'cd': sk.get('cd'), 'desc': sk['desc']}
+        'skills': {t: {'name': sk['name'], 'mult': sk['mult'], 'cd': sk.get('cd'), 'desc': sk['desc'],
+                       'main': sk.get('main'), 'sub': sk.get('sub')}
                    for t, sk in SKILLS[r['姓名']].items()},
         'talents': TALENTS[r['姓名']],
         'bonds': BOND_MAP.get(r['姓名'], []),
@@ -1364,7 +1365,8 @@ def _battle_start(body):
                            progress_a=body.get('player_progress'),
                            buffs_a=body.get('player_buffs'),
                            buffs_b=body.get('enemy_buffs'),
-                           bonds_a=active_bonds, bonds_b=enemy_bonds, combos_a=combos)
+                           bonds_a=active_bonds, bonds_b=enemy_bonds,
+                           formation_a=body.get('formation'), combos_a=combos)
     if len(SESSIONS) > 64:
         SESSIONS.clear()
     sid = _uuid.uuid4().hex
@@ -1474,6 +1476,11 @@ def handle(path, query, body):
         if len(a) != 5 or len(b) != 5:
             return 400, {'error': '双方各需要 5 名武将'}
         try:
+            _specs = [e for e in (body.get('player_specials') or [])
+                      if isinstance(e, str) and e in BOND_EFFECTS][:8]
+            _bonds = [{'id': 'spec_%d' % i, 'effect': e, 'type': 'formation',
+                       'name': '阵法', 'effectName': '阵法效果',
+                       'effectDesc': '阵法效果生效'} for i, e in enumerate(_specs)]
             return 200, api.run_battle(a, b, seed=int(body.get('seed') or 1),
                                        level=int(body.get('level') or 1),
                                        bt=int(body.get('bt') or 0),
@@ -1482,7 +1489,8 @@ def handle(path, query, body):
                                        config_b=body.get('enemy_config'),
                                        progress_a=body.get('player_progress'),
                                        buffs_a=body.get('player_buffs'),
-                                       buffs_b=body.get('enemy_buffs'))
+                                       buffs_b=body.get('enemy_buffs'),
+                                       bonds_a=_bonds, formation_a=body.get('formation'))
         except Exception as e:
             return 400, {'error': str(e)}
     return 404, {'error': 'unknown api'}

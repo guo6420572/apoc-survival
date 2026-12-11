@@ -56,6 +56,22 @@ const TACTIC_CATS = {
   '树上开花': 'def', '反客为主': 'def', '美人计': 'control', '空城计': 'def',
   '反间计': 'control', '苦肉计': 'dps', '连环计': 'strategy', '走为上': 'support',
 };
+/* 阵法：全队生效，选择存于当前编队预设；具体机制由引擎按阵名结算 */
+const FORMATIONS = [
+  { id: '鱼鳞阵', role: '守', desc: '鳞甲层叠：前排减伤 15%，后排攻击 +10%，全体兵力 +5%。' },
+  { id: '长蛇阵', role: '速', desc: '首尾相顾：全体速度 +12%，首回合速度 +20%，每回合开始怒气 +10。' },
+  { id: '锋矢阵', role: '攻', desc: '锐锋突进：全体攻击 +15%、穿透 +10%，但全体减伤 -6%。' },
+  { id: '鹤翼阵', role: '侧', desc: '两翼包抄：全体对后排伤害 +25%，首回合攻击无视站位。' },
+  { id: '方圆阵', role: '稳', desc: '圆阵固守：全体减伤 +15%、开场 15% 兵力护盾，但全体速度 -8%。' },
+  { id: '雁行阵', role: '闪', desc: '轻灵游走：全体闪避 +12%，闪避后以 80% 武勇反击。' },
+  { id: '锥形阵', role: '斩', desc: '锥锋破阵：全体攻击 +10%，击杀后再行动，且每次击杀永久攻击 +5%。' },
+  { id: '衡轭阵', role: '谋', desc: '衡轭运谋：全体策略伤害 +15%、每回合开始怒气 +20，但全体速度 -5%。' },
+];
+function formationById(id) { return FORMATIONS.find(f => f.id === id) || null; }
+function applyFormation(body, formId) {
+  const f = formationById(formId || S.formationId);
+  body.formation = f ? f.id : '无';
+}
 const ROLE_ARCH_RULES = [
   ['护卫', 'def'], ['续航', 'heal'], ['仁德', 'heal'], ['召唤', 'summon'],
   ['魅惑', 'control'], ['幻术', 'control'], ['控制', 'control'], ['虚弱', 'control'],
@@ -87,7 +103,10 @@ function skillCat(desc) {
   return 'support';
 }
 function itemCat(type, key) {
-  if (type === 'tacticBook') return TACTIC_CATS[tacticBookInfo(key).strat] || 'support';
+  if (type === 'tacticBook') {
+    const info = tacticBookInfo(key);
+    return info.skill ? skillCat(info.desc) : (TACTIC_CATS[info.strat] || 'support');
+  }
   if (type === 'skillBook') return skillCat(skillBookInfo(key).desc);
   return null;
 }
@@ -114,6 +133,8 @@ function itemShort(type, key) {
 const SKILL_DESC = new Map();
 const SKILL_OWNER = new Map();
 const SKILL_RARITY = new Map();
+/* 武将专属战法书：战法名 -> 技能数据 */
+const UNIT_TACTICS = new Map();
 const STRATAGEMS = {
   '瞒天过海': '首回合不可被选中，减伤+3%/阶；3阶起：首回合结束时，敌方全体下回合命中-10%。',
   '围魏救赵': '可无视站位攻击后排，后排伤害+3%/阶；3阶起：攻击后排时，敌方前排行动条-15%。',
@@ -157,9 +178,8 @@ function effLabel(eff) {
   return Object.entries(eff || {}).map(([k, v]) => `${STAT_NAMES[k] || k}+${Math.round(v * 100)}%`).join(' · ');
 }
 function buildItemPools() {
-  SKILL_DESC.clear(); SKILL_OWNER.clear(); SKILL_RARITY.clear();
+  SKILL_DESC.clear(); SKILL_OWNER.clear(); SKILL_RARITY.clear(); UNIT_TACTICS.clear();
   S.units.forEach(u => {
-    if (!['传奇', '绝世'].includes(u.rarity)) return;
     for (const t of ['被动', '特色']) {
       const sk = u.skills && u.skills[t];
       if (sk && sk.desc && !SKILL_DESC.has(sk.name)) {
@@ -168,6 +188,12 @@ function buildItemPools() {
         SKILL_RARITY.set(sk.name, u.rarity);
       }
     }
+  });
+  // 战法优先；没有战法的武将用奇谋兜底
+  S.units.forEach(u => {
+    const sk = u.skills && (u.skills['战法'] || u.skills['奇谋']);
+    if (!sk || !sk.name || UNIT_TACTICS.has(sk.name)) return;
+    UNIT_TACTICS.set(sk.name, { ...sk, owner: u.name, rarity: u.rarity, type: '战法' });
   });
 }
 /* 技能书是通用装备：把描述中的原武将名替换为“自身”，效果按当前装备者结算 */
@@ -186,6 +212,12 @@ function scaleSkillDesc(desc, tier) {
     (m, stat, sign, n) => stat + sign + num(n) + '%');
   return s;
 }
+function scaleSkillMult(mult, tier) {
+  if (!mult || mult === '—') return mult;
+  const n = parseFloat(String(mult).replace('%', ''));
+  if (isNaN(n)) return mult;
+  return `${Math.round(n * (1 + 0.12 * (tier - 1)))}%`;
+}
 function skillBookInfo(key) {
   const m = /^技能书·(\d+)阶·(.+)$/.exec(key || '');
   if (!m) return { key, tier: 1, skill: key || '', desc: '' };
@@ -198,7 +230,17 @@ function tacticBookInfo(key) {
   const m = /^战法书·(\d+)阶·(.+)$/.exec(key || '');
   if (!m) return { key, tier: 1, strat: key || '', desc: '' };
   const strat = m[2];
-  return { key, tier: Number(m[1]), strat, desc: STRATAGEMS[strat] || '三十六计' };
+  const tier = Number(m[1]);
+  const t = UNIT_TACTICS.get(strat);
+  if (t) {
+    const owner = t.owner || '';
+    let desc = t.desc || '';
+    if (owner && desc.includes(owner)) desc = desc.split(owner).join('自身');
+    return { key, tier, strat, name: strat, skill: true, owner,
+      main: t.main, sub: t.sub, mult: scaleSkillMult(t.mult, tier),
+      cd: t.cd, desc: scaleSkillDesc(desc, tier) };
+  }
+  return { key, tier, strat, desc: STRATAGEMS[strat] || '三十六计' };
 }
 const ITEM_TABLES = { artifact: ARTIFACTS };
 function relicDesc(key) {
@@ -232,7 +274,7 @@ const S = {
   ancientRun: null, ancientPhase: 1, affinity: {}, personalData: null, personalName: null, eggClicks: {},
   owned: [], gacha: { normal: { legend: 0, myth: 0, total: 0 }, limited: { legend: 0, myth: 0, total: 0 }, faction: { legend: 0, myth: 0, total: 0 }, newbie: { legend: 0, myth: 0, total: 0 }, event: { legend: 0, myth: 0, total: 0 } }, gachaFaction: '魏',
   tower: { floor: 1, best: 1 }, towerFloors: [], towerBuff: null, towerData: null, towerBuffData: null, shopStock: {},
-  support: [], bondDefs: [], bondTipPin: null, teams: null, teamModes: {},
+  support: [], bondDefs: [], bondTipPin: null, teams: null, teamModes: {}, formationId: '无',
   trials: null, trialData: null, trialState: { date: '', week: '', done: {} },
   worldBossData: null, worldBoss: { date: '', best: 0, bestPct: 0, claimed: [] },
   dungeonDaily: { date: '', counts: {} },
@@ -313,6 +355,7 @@ function loadFormation() {
     while (S.a.length < capA) S.a.push(null);
     S.support = (Array.isArray(f.support) ? f.support : [])
       .filter(n => S.owned.includes(n) && !S.a.includes(n)).slice(0, 3);
+    S.formationId = formationById(f.form) ? f.form : '无';
     S.b = (Array.isArray(f.b) ? f.b : []).slice(0, 5);
     if (f.levelId) {
       const lv = S.levels.find(x => x.id === f.levelId);
@@ -1136,7 +1179,8 @@ function starCap() { return Math.min(STAR_MAX, STAR_BASE + Math.floor((S.tower.b
 function starRemain() { return starCap() - teamStar(); }
 function saveFormation() {
   localStorage.setItem('sg_formation', JSON.stringify({
-    a: S.a, b: S.b, support: S.support || [], levelId: S.levelId, mode: S.mode, config: S.config
+    a: S.a, b: S.b, support: S.support || [], form: S.formationId || '无',
+    levelId: S.levelId, mode: S.mode, config: S.config
   }));
   saveTeamsActive();
 }
@@ -1153,11 +1197,12 @@ function loadTeams() {
       name: String(raw.name || `第${i + 1}队`).slice(0, 8),
       a: Array.isArray(raw.a) ? raw.a.slice(0, 8) : [],
       support: Array.isArray(raw.support) ? raw.support.filter(Boolean).slice(0, 3) : [],
+      form: formationById(raw.form) ? raw.form : '无',
     } : null);
   }
   let active = v && Number.isInteger(v.active) ? v.active : 0;
   if (active < 0 || active >= TEAM_PRESET_COUNT) active = 0;
-  if (!presets[active]) presets[active] = { name: `第${active + 1}队`, a: S.a.slice(0, 8), support: (S.support || []).slice(0, 3) };
+  if (!presets[active]) presets[active] = { name: `第${active + 1}队`, a: S.a.slice(0, 8), support: (S.support || []).slice(0, 3), form: S.formationId || '无' };
   S.teams = { active, presets };
   S.teamModes = (v && v.modes && typeof v.modes === 'object') ? v.modes : {};
   applyPreset(active, false);
@@ -1174,6 +1219,7 @@ function saveTeamsActive() {
   if (!p) return;
   p.a = (S.a || []).slice(0, 8);
   p.support = (S.support || []).slice(0, 3);
+  p.form = S.formationId || '无';
   if (S.mode && S.mode !== 'none' && S.mode !== 'lanes') S.teamModes[S.mode] = S.teams.active;
   saveTeams();
 }
@@ -1184,16 +1230,17 @@ function applyPreset(i, persist) {
   S.a = (p.a || []).filter(n => n && S.owned.includes(n)).slice(0, cap);
   while (S.a.length < cap) S.a.push(null);
   S.support = (p.support || []).filter(n => n && S.owned.includes(n) && !S.a.includes(n)).slice(0, 3);
+  S.formationId = formationById(p.form) ? p.form : '无';
   if (persist) saveFormation();
   if (TEAMS_READY) {
-    renderTeams(); renderPool(); renderTeamPresets();
+    renderTeams(); renderPool(); renderTeamPresets(); renderFormation();
   }
 }
 function switchTeamPreset(i) {
   if (!S.teams || i === S.teams.active) return;
   saveTeamsActive();
   S.teams.active = i;
-  if (!S.teams.presets[i]) S.teams.presets[i] = { name: `第${i + 1}队`, a: [], support: [] };
+  if (!S.teams.presets[i]) S.teams.presets[i] = { name: `第${i + 1}队`, a: [], support: [], form: '无' };
   applyPreset(i, true);
   saveTeams();
   flash(`切换到「${S.teams.presets[i].name}」`);
@@ -1215,6 +1262,27 @@ function renderTeamPresets() {
     b.onclick = () => switchTeamPreset(i);
     b.ondblclick = (e) => { e.preventDefault(); renameTeamPreset(i); };
   });
+}
+function renderFormation() {
+  const box = $('#formationSlots');
+  if (!box) return;
+  const cur = S.formationId || '无';
+  const opts = [{ id: '无', desc: '全队无阵法加成。' }].concat(FORMATIONS);
+  box.innerHTML = opts.map(f =>
+    `<button class="bond-chip${f.id === cur ? ' on' : ''}" data-form="${esc(f.id)}" title="${esc(f.desc)}">${esc(f.id)}${f.role ? `<em>${esc(f.role)}</em>` : ''}</button>`).join('');
+  box.querySelectorAll('[data-form]').forEach(b => { b.onclick = () => setFormation(b.dataset.form); });
+  const f = formationById(cur);
+  const nameEl = $('#formationName');
+  if (nameEl) nameEl.textContent = cur;
+  const descEl = $('#formationDesc');
+  if (descEl) descEl.textContent = f ? f.desc : '全队无阵法加成。';
+}
+function setFormation(id) {
+  S.formationId = id || '无';
+  if (S.teams && S.teams.presets[S.teams.active]) S.teams.presets[S.teams.active].form = S.formationId;
+  saveFormation();
+  renderFormation();
+  flash(S.formationId === '无' ? '已撤下阵法' : `阵法：${S.formationId}`);
 }
 function syncModePreset() {
   if (!S.teams || !S.teamModes) return;
@@ -2005,13 +2073,22 @@ function unitProg(name) {
   return p;
 }
 function unitDupStar(name) { return Math.max(0, Math.min(10, Number((S.unitProgress[name] || {}).dupStar || 0))); }
+const STAR_REWARD = {
+  普通: { soul: 5, stone: 3 },
+  精良: { soul: 10, stone: 5 },
+  传奇: { soul: 20, stone: 10 },
+  绝世: { soul: 30, stone: 15 },
+};
 function gainDupStar(name) {
   const p = unitProg(name);
   const lv = Math.max(0, Math.min(10, p.dupStar || 0));
   if (lv >= 10) return null;
   p.dupStar = lv + 1;
-  saveUnitProgress();
-  return p.dupStar;
+  const rw = STAR_REWARD[(S.by[name] || {}).rarity] || STAR_REWARD.普通;
+  S.inventory['将魂'] = (S.inventory['将魂'] || 0) + rw.soul;
+  S.inventory['魂石'] = (S.inventory['魂石'] || 0) + rw.stone;
+  saveUnitProgress(); saveInventory();
+  return { star: p.dupStar, soul: rw.soul, stone: rw.stone };
 }
 /* 动态战力：基础战力 × 等级成长 × 突破/觉醒/装备/将星/升星/技能/神器 */
 function unitPower(u) {
@@ -2115,6 +2192,7 @@ function openItemPicker(name, type) {
     const archName = (ITEM_CATS[arch] || ITEM_CATS.support).name;
     html += `<div class="picker-hint">${esc(name)}为「${esc(u.role || '')}」，优先推荐${archName}类</div>`;
     if (type === 'skillBook') html += '<div class="picker-hint">技能书为通用装备：效果按当前武将结算，描述中的原武将名以「自身」显示。</div>';
+    if (type === 'tacticBook') html += '<div class="picker-hint">武将专属战法书装备后替换该武将当前战法；三十六计战法书为额外机制。</div>';
     const scored = keys.map(k => {
       const cat = itemCat(type, k);
       return { k, cat, score: fitScore(u, cat) };
@@ -2176,15 +2254,35 @@ function clearSlot(name, type) {
   flash(`已卸下 ${item}`);
 }
 
+const DECOMPOSE_REWARD = {
+  普通: { soul: 10, stone: 5 },
+  精良: { soul: 20, stone: 10 },
+  传奇: { soul: 50, stone: 20 },
+  绝世: { soul: 100, stone: 40 },
+};
+function decomposeBooks(name) {
+  const u = S.by[name] || {};
+  const tier = { 普通: 1, 精良: 2, 传奇: 3, 绝世: 4 }[u.rarity] || 1;
+  const books = [];
+  const seen = new Set();
+  for (const t of ['被动', '特色']) {
+    const sk = u.skills && u.skills[t];
+    if (!sk || !sk.name || seen.has(sk.name)) continue;
+    seen.add(sk.name);
+    books.push(`技能书·${tier}阶·${sk.name}`);
+  }
+  const zh = u.skills && (u.skills['战法'] || u.skills['奇谋']);
+  if (zh && zh.name) books.push(`战法书·${tier}阶·${zh.name}`);
+  return books;
+}
 function decomposeCore(name) {
   if (!S.owned.includes(name)) return null;
   if (S.owned.length <= 5) return null;
   if (sigilsOf(name).length) return null;
   if (expBusyNames().includes(name)) return null;
   const u = S.by[name] || {};
-  const tier = { 普通: 1, 精良: 2, 传奇: 3, 绝世: 4 }[u.rarity] || 1;
-  const stratList = Object.keys(STRATAGEMS);
-  const strat = stratList[Math.floor(Math.random() * stratList.length)];
+  const rw = DECOMPOSE_REWARD[u.rarity] || DECOMPOSE_REWARD.普通;
+  const books = decomposeBooks(name);
   const p = S.unitProgress[name];
   if (p) {
     for (const t of ['skillBook', 'tacticBook', 'artifact', 'relic']) {
@@ -2195,10 +2293,11 @@ function decomposeCore(name) {
   S.a = (S.a || []).map(n => n === name ? null : n);
   if (S.support) S.support = S.support.filter(n => n !== name);
   delete S.unitProgress[name];
-  const book = `战法书·${tier}阶·${strat}`;
-  S.inventory[book] = (S.inventory[book] || 0) + 1;
+  S.inventory['将魂'] = (S.inventory['将魂'] || 0) + rw.soul;
+  S.inventory['魂石'] = (S.inventory['魂石'] || 0) + rw.stone;
+  books.forEach(b => { S.inventory[b] = (S.inventory[b] || 0) + 1; });
   S.achieve.stats.decomposes = (S.achieve.stats.decomposes || 0) + 1;
-  return book;
+  return { soul: rw.soul, stone: rw.stone, books };
 }
 function decomposeUnit(name) {
   if (!S.owned.includes(name)) return;
@@ -2206,14 +2305,16 @@ function decomposeUnit(name) {
   if (sigilsOf(name).length) { flash(`该武将身负 ${sigilsOf(name).length} 枚将星印记，不可分解`); return; }
   if (expBusyNames().includes(name)) { flash('该武将正在内政派遣中，暂不可分解'); return; }
   const u = S.by[name] || {};
-  const tier = { 普通: 1, 精良: 2, 传奇: 3, 绝世: 4 }[u.rarity] || 1;
-  if (!confirm(`确定分解 ${name}？\n将获得 战法书·${tier}阶，该武将永久消失。`)) return;
-  const book = decomposeCore(name);
-  if (!book) { flash('无法分解该武将'); return; }
+  const rw = DECOMPOSE_REWARD[u.rarity] || DECOMPOSE_REWARD.普通;
+  const books = decomposeBooks(name);
+  const gain = `将魂${rw.soul}、魂石${rw.stone}${books.length ? '、' + books.join('、') : ''}`;
+  if (!confirm(`确定分解 ${name}？\n将获得 ${gain}，该武将永久消失。`)) return;
+  const r = decomposeCore(name);
+  if (!r) { flash('无法分解该武将'); return; }
   saveInventory(); saveOwned(); saveFormation(); saveUnitProgress(); saveAchieve();
   $('#detail').hidden = true;
   renderRoster(); renderPool(); renderBag();
-  flash(`已分解 ${name}，获得 ${book}`);
+  flash(`已分解 ${name}，获得 将魂${r.soul}、魂石${r.stone}${r.books.length ? '、' + r.books.join('、') : ''}`);
 }
 function batchEligibleUnits() {
   const busy = expBusyNames();
@@ -2250,11 +2351,12 @@ function confirmBatchDecompose() {
   if (names.length > S.owned.length - 5) { flash('至少保留 5 名武将，请减少勾选'); return; }
   if (!confirm(`确定批量分解 ${names.length} 名武将？该操作不可撤销。`)) return;
   const books = [];
-  names.forEach(n => { const b = decomposeCore(n); if (b) books.push(b); });
+  let soul = 0, stone = 0;
+  names.forEach(n => { const b = decomposeCore(n); if (b) { books.push(b); soul += b.soul; stone += b.stone; } });
   saveInventory(); saveOwned(); saveFormation(); saveUnitProgress(); saveAchieve();
   closeBatchModal();
   renderRoster(); renderPool(); renderBag();
-  flash(`批量分解完成：${books.length} 名武将`);
+  flash(`批量分解完成：${books.length} 名武将，将魂+${soul}、魂石+${stone}`);
 }
 
 
@@ -4721,7 +4823,7 @@ function doGacha(count) {
     const dup = S.owned.includes(u.name);
     if (dup) {
       const ds = gainDupStar(u.name);
-      if (ds) results.push({ unit: u, dup: true, starUp: true, star: ds });
+      if (ds) results.push({ unit: u, dup: true, starUp: true, star: ds.star, soul: ds.soul, stone: ds.stone });
       else {
         const soul = { 普通: 5, 精良: 10, 传奇: 30, 绝世: 80 }[rar];
         S.inventory['将魂'] = (S.inventory['将魂'] || 0) + soul;
@@ -4738,7 +4840,7 @@ function doGacha(count) {
     if (!S.owned.includes(u.name)) { S.owned.push(u.name); claimCodexGift(u.name); results[9] = { unit: u, dup: false }; }
     else {
       const ds = gainDupStar(u.name);
-      if (ds) results[9] = { unit: u, dup: true, starUp: true, star: ds };
+      if (ds) results[9] = { unit: u, dup: true, starUp: true, star: ds.star, soul: ds.soul, stone: ds.stone };
       else { S.inventory['将魂'] = (S.inventory['将魂'] || 0) + 10; results[9] = { unit: u, dup: true, soul: 10, maxed: true }; }
     }
   }
@@ -4749,7 +4851,7 @@ function doGacha(count) {
   box.innerHTML = results.map(r => {
     const cls = r.unit.rarity === '绝世' ? ' myth' : r.unit.rarity === '传奇' ? ' legend' : '';
     return `<div class="gacha-card${cls}${r.dup ? '' : ' new'}">
-      <div class="tag">${r.starUp ? '升星 ' + r.star + '★' : r.dup ? '将魂+' + r.soul : '新'}</div>
+      <div class="tag">${r.starUp ? `升星 ${r.star}★ · 魂+${r.soul} 石+${r.stone}` : r.dup ? '将魂+' + r.soul : '新'}</div>
       <img src="${thumb(r.unit.name)}" alt="${esc(r.unit.name)}">
       <div class="gn">${esc(r.unit.name)}</div></div>`;
   }).join('');
@@ -5361,6 +5463,7 @@ function renderTeams() {
   renderSupport();
   renderBondPanel();
   renderTroopPanel();
+  renderFormation();
 }
 
 function fillTeam(n) {
@@ -6174,7 +6277,7 @@ function laneTeams() {
   const out = [];
   for (let i = 0; i < 3; i++) {
     const p = S.teams && S.teams.presets[i];
-    out.push({ name: (p && p.name) || `第${i + 1}队`, a: ((p && p.a) || []).filter(n => n && S.owned.includes(n)).slice(0, 5) });
+    out.push({ name: (p && p.name) || `第${i + 1}队`, a: ((p && p.a) || []).filter(n => n && S.owned.includes(n)).slice(0, 5), form: formationById(p && p.form) ? p.form : '无' });
   }
   return out;
 }
@@ -6185,7 +6288,7 @@ function renderLanesScreen() {
   if ($('#lanesLeft')) $('#lanesLeft').textContent = `今日剩余 ${lanesLeft()}/${LANES_DAILY_CAP} 次 · 最好 ${S.lanes.best || 0}/3 胜`;
   if ($('#lanesTeams')) {
     $('#lanesTeams').innerHTML = teams.map((t, i) => {
-      return `<div class="lane-team${t.a.length < 5 ? ' bad' : ''}"><b>${esc(t.name)}</b><span>${t.a.length}/5 · ${t.a.length ? t.a.map(esc).join('、') : '未编队'}</span>
+      return `<div class="lane-team${t.a.length < 5 ? ' bad' : ''}"><b>${esc(t.name)}</b><span>${t.a.length}/5 · ${t.a.length ? t.a.map(esc).join('、') : '未编队'}${t.form !== '无' ? ' · ' + esc(t.form) : ''}</span>
         <button class="mini ghost" data-lane-edit="${i}">编队</button></div>`;
     }).join('');
     $('#lanesTeams').querySelectorAll('[data-lane-edit]').forEach(b => {
@@ -6223,14 +6326,16 @@ async function startLanes() {
   try {
     for (let i = 0; i < 3; i++) {
       const ln = data.lanes[i], a = teams[i].a;
+      const laneBody = {
+        a, b: ln.enemies, seed: (laneHash() + i * 7919) >>> 0,
+        level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip,
+        enemy_config: { level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip },
+        player_progress: buildPlayerProgress(a),
+      };
+      applyFormation(laneBody, teams[i].form);
       const r = await fetch('/api/battle', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          a, b: ln.enemies, seed: (laneHash() + i * 7919) >>> 0,
-          level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip,
-          enemy_config: { level: ln.level, bt: ln.bt, aw: ln.aw, equip: ln.equip },
-          player_progress: buildPlayerProgress(a),
-        }),
+        body: JSON.stringify(laneBody),
       });
       const d = await r.json();
       if (d.error) throw new Error(d.error);
@@ -6372,6 +6477,12 @@ async function startBattle() {
     body.enemy_config = S.secretData.config;
     body.player_buffs = S.secret.buffs || [];
     body.player_specials = (S.secret.relics || []).map(r => r.effect).filter(Boolean);
+  }
+  applyFormation(body, S.formationId);
+  const bf = $('#battleFormation');
+  if (bf) {
+    bf.hidden = !S.formationId || S.formationId === '无';
+    bf.textContent = bf.hidden ? '' : S.formationId;
   }
   const pp = buildPlayerProgress(teamA);
   if (Object.keys(pp).length) body.player_progress = pp;
