@@ -229,23 +229,61 @@ def parse_effect(skill):
         eff['summon'] = (cnt, int(m.group(2)) / 100.0, int(dm.group(1)) if dm else 3)
     if '额外行动' in desc:
         eff['extra_action'] = True
-    # 控制
-    for kind in ['眩晕', '沉默', '虚弱', '灼烧', '剧毒', '雷印', '混乱', '嘲讽', '恐惧', '魅惑']:
-        if kind in desc:
-            m = re.search(kind + r'(\d+)回合', desc)
+    m = re.search(r'分裂为(\d+)个', desc)
+    if m and eff.get('summon'):
+        eff['summon_split'] = int(m.group(1))
+    m = re.search(r'隐忍\s*(\d+)回合', desc)
+    if m:
+        eff['charge'] = int(m.group(1))
+    if '禁疗' in desc:
+        eff['heal_block'] = 2
+    m = re.search(r'窃取目标(\d+)点?怒气', desc)
+    if m:
+        eff['rage_steal'] = int(m.group(1))
+    if '施加印记' in desc:
+        mt = re.search(r'印记(\d+)回合', desc)
+        eff['mark'] = {'turns': int(mt.group(1)) if mt else 3,
+                       'hits': 3 if '3次普攻' in desc else 0}
+    if '雷印集中在1人身上集中爆发' in desc:
+        eff['lei_burst'] = 2
+    if '破甲叠至3层时' in desc:
+        eff['break3'] = True
+    # 控制 / 持续伤害 / 缴械
+    for kw in ['眩晕', '沉默', '虚弱', '灼烧', '剧毒', '中毒', '雷印', '流血', '缴械',
+               '混乱', '嘲讽', '恐惧', '魅惑']:
+        if kw in desc:
+            kind = '剧毒' if kw == '中毒' else kw      # 中毒 = 剧毒的另一种写法
+            m = re.search(kw + r'(\d+)回合', desc)
+            if not m:
+                m = re.search(kw + r'[^。；]{0,8}?持续\s*(\d+)回合', desc)
             t = int(m.group(1)) if m else 1
-            pos = desc.find(kind)
+            pos = desc.find(kw)
             enemy_side = side_at(desc, pos) == 'enemy'
             if not enemy_side and eff['damage'] and '我方' not in desc[:pos]:
                 enemy_side = True
-            if kind in ('灼烧', '剧毒', '雷印'):
-                m2 = re.search(r'(?:附加|施加|叠加)?(\d+)层' + kind, desc)
+            if kind in ('灼烧', '剧毒', '雷印', '流血'):
+                m2 = re.search(r'(?:附加|施加|叠加)?(\d+)层' + kw, desc)
                 if not m2:
-                    m2 = re.search(kind + r'(\d+)层', desc)
+                    m2 = re.search(kw + r'(\d+)层', desc)
                 stacks = int(m2.group(1)) if m2 else 1
                 eff['control'].append((kind, stacks, turns, enemy_side))
             else:
                 eff['control'].append((kind, t, enemy_side))
+    conds = []
+    for clause in re.split(r'[；;。]', desc):
+        if '若' in clause:
+            m = re.search(r'若([^，,。；;]+)[，,]?[^；。]*?(?:伤害|倍率)[+＋](\d+)%', clause)
+            if m:
+                conds.append({'if': m.group(1).strip(), 'pct': int(m.group(2)) / 100.0})
+            elif '翻倍' in clause:
+                m2 = re.search(r'若([^，,。；;]+)[，,]?[^；。]*?(?:伤害|倍率)翻倍', clause)
+                if m2:
+                    conds.append({'if': m2.group(1).strip(), 'pct': 1.0})
+        m = re.search(r'对兵力低于(\d+)%的目标伤害[+＋](\d+)%', clause)
+        if m:
+            conds.append({'if': '目标兵力低于' + m.group(1) + '%', 'pct': int(m.group(2)) / 100.0})
+    if conds:
+        eff['cond'] = conds
     return eff
 
 
@@ -287,16 +325,18 @@ TEAM_MECH = {'督战', '军心', '仁心', '号令', '同袍', '运筹', '悬壶
 COND_WORDS = ['时', '后', '每', '若', '低于', '高于', '首次', '阵亡', '击杀', '开战', '期间', '回合开始', '回合结束']
 # 团队属性光环词条 -> 字段名（长词在前，避免“攻击力”被“攻击”截断）
 TEAM_AURA_STATS = (
+    ('连击概率', 'combo'),
     ('效果抗性', 'control_resist'), ('效果抵抗', 'control_resist'), ('效果命中', 'effect_hit'),
     ('策略伤害', 'strategy'), ('暴击率', 'crit'), ('攻击力', 'atk'),
     ('攻击', 'atk'), ('速度', 'speed'), ('闪避', 'dodge'), ('命中', 'effect_hit'),
 )
 TEAM_AURA_MAP = dict(TEAM_AURA_STATS)
-TEAM_AURA_RE = re.compile(r'(效果抗性|效果抵抗|效果命中|策略伤害|暴击率|攻击力|攻击|速度|闪避|命中)[＋+]\s*(\d+(?:\.\d+)?)%')
+TEAM_AURA_RE = re.compile(r'(连击概率|效果抗性|效果抵抗|效果命中|策略伤害|暴击率|攻击力|攻击|速度|闪避|命中)[＋+]\s*(\d+(?:\.\d+)?)%')
 TEAM_AURA_FIELDS = {
     'atk': 'team_atk', 'speed': 'team_speed', 'crit': 'team_crit',
     'strategy': 'team_strategy_dmg', 'dodge': 'team_dodge_aura',
     'effect_hit': 'team_effect_hit_aura', 'control_resist': 'team_control_resist',
+    'combo': 'team_combo',
 }
 # 明细事件开关：默认关闭，不影响正式战斗；分析工具可置 True 记录控制/负面/DoT 施加事件。
 EMIT_DETAIL_EVENTS = False
@@ -504,6 +544,11 @@ class Unit:
         self.charge_bonus = 0.0
         self.ambush_bonus = 0.0
         self.chain_bonus = 0.0
+        # 连击：普攻打出追加段（曹休“必定连击”、胡车儿“暴击连击”、鲍三娘弓兵连击光环）
+        self.combo_always = False
+        self.combo_rate = 0.0
+        self.combo_on_crit = False
+        self.combo_chain = 1
         self.mixed_pen = 0.0
         self.single_pen = 0.0
         self.multi_segment_plus = False
@@ -535,6 +580,14 @@ class Unit:
         self.duo_crit = 0.0
         self.dot_stack_max = 0
         self.dot_crit = False
+        # ---- 2026-12-12 人物驱动扩展：典故机制专用钩子
+        self.death_aoe_losthp = 0.0    # 阵亡时对敌方全体造成「已损失兵力×X%」伤害
+        self.stat_steal = None         # (起始回合, 每人X%) 每回合吸取全场全属性转为己用
+        self.duo_penalty = None        # (同队武将, 全属性-%, 加成属性, +%)
+        self.buff_steal = 0            # 出手时偷取目标增益的个数
+        self.ally_death_atk_pen = 0.0  # 每有友军阵亡自身攻击-X%
+        self.charge_stack = None       # (属性, 每层%, 最大层数) 蓄势累积，层满引爆
+        self.charge_layers = 0
         self.dot_spread = 0.0
         self.team_dot_reduce = 0.0
         self.crit_vs_leiyin = False
@@ -567,6 +620,7 @@ class Unit:
         self.team_atk = 0.0
         self.team_speed = 0.0
         self.team_crit = 0.0
+        self.team_combo = 0.0
         self.team_strategy_dmg = 0.0
         # 带兵种/阵营/性别/远程限制的团队光环：[{stat, value, cond}]
         self.team_rules = []
@@ -677,8 +731,9 @@ class Unit:
             # 非机制天赋：只取无条件静态数值
             if any(w in text for w in COND_WORDS):
                 if not self._parse_special_talent(text):
-                    if not self._parse_signature(text):
-                        self.unsupported.append(name)
+                    if not self._parse_ext_talent(text):
+                        if not self._parse_signature(text):
+                            self.unsupported.append(name)
                 continue
             applied = False
             for stat, val in parse_static_buffs(text, skip_team=True):
@@ -687,6 +742,8 @@ class Unit:
             if '我方' in text and self._parse_signature(text):
                 applied = True
             if not applied and self._parse_special_talent(text):
+                applied = True
+            if not applied and self._parse_ext_talent(text):
                 applied = True
             if not applied:
                 self.unsupported.append(name)
@@ -703,6 +760,37 @@ class Unit:
         for t in self.talent_texts:
             if t['name'] in SIGNATURE_TALENTS:
                 SIGNATURE_TALENTS[t['name']](self)
+
+    def _parse_ext_talent(self, text):
+        """2026-12-12 人物驱动扩展：把典故机制的文案映射成字段。
+        与 _parse_special_talent 分工一致，只做解析，战斗内由 Battle 消费。"""
+        hit = False
+        m = re.search(r'阵亡时对敌方全体造成自身已损失兵力(\d+)%', text)
+        if m:
+            self.death_aoe_losthp = max(self.death_aoe_losthp, int(m.group(1)) / 100.0)
+            hit = True
+        m = re.search(r'第(\d+)回合起每回合[，,]?吸取(?:全场每人|全场|敌方全体每人|全体)(\d+)%全属性', text)
+        if m:
+            self.stat_steal = (int(m.group(1)), int(m.group(2)) / 100.0)
+            hit = True
+        m = re.search(r'与([^\s，。；、]{1,8})同队时[，,]?自身全属性-(\d+)%[，,]?但([^，。；]*?)[+＋](\d+)%', text)
+        if m:
+            self.duo_penalty = (m.group(1), int(m.group(2)) / 100.0,
+                                m.group(3).strip(), int(m.group(4)) / 100.0)
+            hit = True
+        m = re.search(r'偷取目标(\d+)个增益', text)
+        if m:
+            self.buff_steal = max(self.buff_steal, int(m.group(1)))
+            hit = True
+        m = re.search(r'每(?:有)?(\d+)?名?友军阵亡[，,]?自身攻击-(\d+)%', text)
+        if m:
+            self.ally_death_atk_pen = max(self.ally_death_atk_pen, int(m.group(2)) / 100.0)
+            hit = True
+        m = re.search(r'不行动[，,]?获得1层蓄势（([^，。；+＋]*)[+＋](\d+)%[^）]*?最多(\d+)层', text)
+        if m:
+            self.charge_stack = (m.group(1).strip() or '全属性', int(m.group(2)) / 100.0, int(m.group(3)))
+            hit = True
+        return hit
 
     def _parse_special_talent(self, text):
         fields = ['kill_damage','round_end_damage','round_start_shield','round_start_heal','round_start_rage','rage_zero','ally_dr','low_hp','high_hp','crit_reduce','first_round_bonus','kill_permanent','multi_hit_bonus','backline_bonus','per_status','survive_lethal','kill_heal','kill_crit','extra_action_on_kill','cd_rage','free_skill','death_damage','death_team_atk','team_survive','buff_dur','buff_boost','dot_dur','summon_boost','immune_control',
@@ -817,7 +905,8 @@ class Unit:
             self.first_attack_crit = True
         if '对兵力低于' in text and '目标伤害' in text:
             m = re.search(r'兵力低于(\d+)%的目标伤害[+＋](\d+)%', text)
-            self.dmg_vs_low = (int(m.group(1)), int(m.group(2)) / 100.0)
+            if m:
+                self.dmg_vs_low = (int(m.group(1)), int(m.group(2)) / 100.0)
         if '我方蜀将阵亡时' in text and '额外行动' in text:
             self.ally_death_action_faction = '蜀'
         if '持续伤害可暴击' in text:
@@ -888,6 +977,17 @@ class Unit:
         if '连射概率' in text:
             m = re.search(r'连射概率[+＋](\d+)%', text)
             self.chain_bonus = int(m.group(1)) / 100.0 if m else 0.15
+        # 连击：普攻追加一段（与“连射”的伤害加成是两件事）
+        if '连击' in text:
+            if '必定连击' in text:
+                self.combo_always = True
+            m = re.search(r'连击概率[+＋](\d+)%', text)
+            if m:
+                self.combo_rate = max(self.combo_rate, int(m.group(1)) / 100.0)
+            if '暴击' in text and re.search(r'暴击[^。；]{0,8}连击|连击[^。；]{0,10}暴击', text):
+                self.combo_on_crit = True
+            if '可持续连击' in text:
+                self.combo_chain = 3
         if '对同一目标连续攻击时无视' in text:
             m = re.search(r'无视(\d+)%防御', text)
             self.consecutive_pen = int(m.group(1)) / 100.0 if m else 0.1
@@ -968,6 +1068,23 @@ class Unit:
         if not text:
             return False
         hit = False
+
+        # ---- 连击：普攻多打一段（“我方弓兵连击概率+X%”是光环，交给 team_auras）
+        if '连击' in text:
+            if '必定连击' in text:
+                self.combo_always = True
+                hit = True
+            mc = re.search(r'连击概率[＋+]\s*(\d+)%', text)
+            if mc:
+                if '我方' not in text[:mc.start()]:
+                    self.combo_rate = max(self.combo_rate, int(mc.group(1)) / 100.0)
+                hit = True
+            if '暴击' in text:
+                if re.search(r'暴击[^。；]{0,8}连击|连击[^。；]{0,10}暴击', text):
+                    self.combo_on_crit = True
+                    hit = True
+            if '可持续连击' in text:
+                self.combo_chain = 3
 
         def n(m, i=1):
             return int(m.group(i))
@@ -1477,6 +1594,98 @@ class Unit:
             self.dmg_vs_status = ('恐惧', p(m))
             hit = True
 
+        # ---- 2026-12-12 机制重设计新增 ----
+        m = re.search(r'反弹\s*(\d+)%', text)
+        if m:
+            self.reflect_pct = max(getattr(self, 'reflect_pct', 0), p(m))
+            hit = True
+        m = re.search(r'对兵力低于\s*(\d+)%的目标直接斩杀', text)
+        if m:
+            self.execute_below = max(getattr(self, 'execute_below', 0), p(m))
+            hit = True
+        m = re.search(r'护盾被击破时[^。；]*?造成[^。；]*?防御[×xX*]\s*(\d+(?:\.\d+)?)', text)
+        if m:
+            self.shield_break_reflect = float(m.group(1))
+            hit = True
+        if '护盾被击破时' in text:
+            if '眩晕' in text:
+                self.shield_break_stun = True
+                hit = True
+            m = re.search(r'护盾被击破时[^。；]*?攻击[-－]\s*(\d+)%', text)
+            if m:
+                self.shield_break_atkdown = p(m)
+                hit = True
+        m = re.search(r'替[^。；]*?分担\s*(\d+)%伤害', text)
+        if m:
+            self.share_pct = p(m)
+            hit = True
+        if '立即再召唤' in text:
+            self.summon_resummon = max(getattr(self, 'summon_resummon', 0), 2)
+            hit = True
+
+        # ---- 新描述常用句式 ----
+        m = re.search(r'若我方总兵力低于敌方.*?获得\s*(\d+)回合无敌', text)
+        if m:
+            m2 = re.search(r'我方全体回复\s*(\d+)%兵力', text)
+            self.start_invuln = (n(m), p(m2) if m2 else 0.15)
+            hit = True
+        if '屯田' in text and '层' in text:
+            m = re.search(r'减伤[+＋]\s*(\d+)%[^。；]*?攻击[+＋]\s*(\d+)%[^。；]*?最多\s*(\d+)层', text)
+            if m:
+                per = p(m, 2); cap = per * n(m, 3)
+                self.round_allstats_ramp = (per, cap)
+                hit = True
+        if '开战首回合必定先手' in text:
+            self.first_round_speed += 0.30
+            hit = True
+        if '首次冲锋无视' in text:
+            m = re.search(r'无视\s*(\d+)%防御', text)
+            if m:
+                self.first_attack_pen += p(m)
+                hit = True
+        m = re.search(r'每次行动\s*(\d+)%概率额外行动一次', text)
+        if m:
+            self.extra_action_chance = max(self.extra_action_chance, p(m))
+            hit = True
+        m = re.search(r'开战首回合攻击、速度[+＋]\s*(\d+)%', text)
+        if m:
+            self.first_rounds_atk = (1, p(m))
+            self.first_round_speed += p(m)
+            hit = True
+        m = re.search(r'我方受到致命伤害时，由[^，。；]+代为承受', text)
+        if m:
+            self.bodyguard = True
+            hit = True
+        m = re.search(r'我方任意武将阵亡时[^。；]*?对敌方后排发动一次普攻', text)
+        if m:
+            self.ally_death_strike = max(self.ally_death_strike, 1.0)
+            hit = True
+        m = re.search(r'使敌方(\d+)人混乱\s*(\d+)回合', text)
+        if m:
+            self.start_confuse = (n(m, 2), 0.25)
+            hit = True
+        if '率先死亡' in text and '不死' in text:
+            self.undeath_first = True
+            hit = True
+        if '毒层满时立即引爆' in text:
+            self.poison_detonate = True
+            hit = True
+        m = re.search(r'每次突刺有(\d+)%概率复制一个幻象，继承(\d+)%属性', text)
+        if m:
+            self.illusion = (p(m), p(m, 2))
+            hit = True
+        if '与携带印记的目标交战时' in text:
+            self.mark_bonus = (0.15, 0.60)
+            hit = True
+        m = re.search(r'护盾被击破时[^。；]*?获得1层[^（(]*[（(]减伤[+＋](\d+)%[^）)]*?最多(\d+)层', text)
+        if m:
+            self.shield_break_dr = (p(m), n(m, 2))
+            hit = True
+        m = re.search(r'每回合召唤(\d+)名([^（(]+)[（(](\d+)%属性', text)
+        if m:
+            self.round_summon = (n(m), m.group(2).strip(), p(m, 3))
+            hit = True
+
         return hit
 
     def apply_extra_skill(self, desc):
@@ -1581,7 +1790,7 @@ class Unit:
     @staticmethod
     def _aura_cond(seg):
         """从“我方…”从句里取限制条件：兵种 / 远程 / 女性 / 阵营。"""
-        head = re.split(r'(?:效果抗性|效果抵抗|效果命中|策略伤害|暴击率|攻击力|攻击|速度|闪避|命中)', seg)[0]
+        head = re.split(r'(?:连击概率|效果抗性|效果抵抗|效果命中|策略伤害|暴击率|攻击力|攻击|速度|闪避|命中)', seg)[0]
         cond = {}
         for t in ('骑兵', '步兵', '弓兵'):
             if t in head:
@@ -1639,6 +1848,11 @@ class Unit:
                     hit = True
                 for m in TEAM_AURA_RE.finditer(seg):
                     apply(TEAM_AURA_MAP[m.group(1)], float(m.group(2)) / 100.0)
+                    hit = True
+                # “连击概率+22”这类漏写百分号的写法也要吃
+                mc = re.search(r'连击概率[＋+]\s*(\d+(?:\.\d+)?)\s*%?', seg)
+                if mc and not TEAM_AURA_RE.search(seg):
+                    apply('combo', float(mc.group(1)) / 100.0)
                     hit = True
         return hit
 
@@ -1775,7 +1989,7 @@ class Unit:
         for b in self.buffs:
             b['turns'] -= 1
         for k in list(self.status.keys()):
-            if k in ('沉默', '虚弱', '恐惧', '魅惑', '混乱', '嘲讽', '破甲'):
+            if k in ('沉默', '虚弱', '恐惧', '魅惑', '混乱', '嘲讽', '破甲', '禁疗', '缴械'):
                 self.status[k] -= 1
                 if self.status[k] <= 0:
                     del self.status[k]
@@ -1802,6 +2016,7 @@ class Battle:
         self.deathmatch = None                    # 文丑 死斗状态
         self.combos_a = []
         self.combo_used = False
+        self.any_death = False
         self._start()
         for u in units:
             u.next_time = 1000.0 / u.speed()
@@ -1874,6 +2089,20 @@ class Battle:
                     for b in team:
                         if b.name in (a.name, a.duo_with):
                             b.perm['crit'] += a.duo_crit
+                # 2026-12-12 周瑜「既生瑜何生亮」：同队即被压制，火气反而更盛
+                if a.duo_penalty:
+                    nm, pen, stat, bon = a.duo_penalty
+                    if nm in names:
+                        for k in SIX:
+                            a.perm['stat_' + k] -= pen
+                        if stat in ('火伤', '火焰伤害'):
+                            a.burn_dot_bonus += bon
+                            a.perm['strategy_dmg'] += bon
+                        elif stat == '全属性':
+                            for k in SIX:
+                                a.perm['stat_' + k] += bon
+                        else:
+                            a._add_perm(stat, bon)
         # 敌方开场削弱 / 开场伤害
         for u in self.units:
             if not u.alive:
@@ -1976,12 +2205,16 @@ class Battle:
 
     def available_skills(self, u):
         silenced = u.status.get('沉默', 0) > 0
+        disarmed = u.status.get('缴械', 0) > 0
         out = []
         for typ in ('普攻', '战法', '奇谋'):
             if typ not in u.skills:
                 continue
             ok, reason = True, ''
-            if typ == '战法':
+            if typ == '普攻':
+                ok = not disarmed
+                reason = '缴械' if disarmed else ''
+            elif typ == '战法':
                 ok = (not silenced) and u.rage >= 100
                 reason = '怒气不足' if u.rage < 100 else ('沉默' if silenced else '')
             elif typ == '奇谋':
@@ -2017,9 +2250,26 @@ class Battle:
         return '普攻'
 
     def take_turn(self, u, skill_type=None):
+        if getattr(u, 'charge_pending', None):
+            sk = u.charge_pending
+            u.charge_pending = None
+            power = 2 ** min(3, max(0, self.round - getattr(u, 'charge_round', self.round) - 1))
+            u.charge_ready = True
+            self.ev('action', unit=u.name, side=u.side, skill=sk['name'], hp=round(u.hp))
+            self.cast(u, sk, power)
+            u.charge_ready = False
+            if sk['type'] == '战法':
+                hist = self.strategy_history[u.side]
+                hist.append((u, sk))
+                if len(hist) > 8:
+                    hist.pop(0)
+            return
         avail = {x['type']: x['available'] for x in self.available_skills(u)}
         if not skill_type or not avail.get(skill_type):
             skill_type = self._auto_skill(u)
+        if skill_type == '普攻' and u.status.get('缴械', 0) > 0:
+            self.ev('skip', unit=u.name, side=u.side, reason='缴械')
+            return
         if skill_type == '战法':
             if not u.free_skill:
                 u.rage = 0.0
@@ -2178,6 +2428,19 @@ class Battle:
     def cast(self, u, sk, power=1.0):
         eff = parse_effect(sk)
         desc = sk.get('desc') or ''
+        # 2026-12-12 陆逊「忍」：蓄势层未满，这一回合就继续忍着不出手
+        if u.charge_stack and u.charge_layers < u.charge_stack[2] and '不行动' in desc:
+            u.charge_wait = 1
+            u.untargetable = max(getattr(u, 'untargetable', 0), 1)
+            self.ev('charge', unit=u.name, side=u.side, turns=1)
+            return
+        # 隐忍：本回合不出手，下一回合再释放
+        if eff.get('charge') and not getattr(u, 'charge_ready', False):
+            u.charge_pending = sk
+            u.charge_round = self.round
+            u.untargetable = max(getattr(u, 'untargetable', 0), eff['charge'])
+            self.ev('charge', unit=u.name, side=u.side, turns=eff['charge'])
+            return
         # 姜维 继志：复制我方上一次释放的战法
         if '复制我方一名友军上一次释放的战法效果' in desc:
             self.copy_strategy(u)
@@ -2212,16 +2475,22 @@ class Battle:
             if sk.get('type') == '普攻':
                 mult *= 1.25   # 普攻基础权重，避免被 AoE 技能完全压过
             hits = max(1, int(eff.get('hits') or 1))
+            def cond_mult(t):
+                m2 = mult
+                for c in (eff.get('cond') or []):
+                    if self._cond_ok(u, t, c.get('if')):
+                        m2 *= 1 + c.get('pct', 0)
+                return m2
             if hits > 1:
                 for _ in range(hits):
                     t = targets[self.rng.randrange(len(targets))] if targets else None
                     if t and t.alive:
-                        self.deal_damage(u, t, sk, mult, is_basic=(sk.get('type') == '普攻'))
+                        self.deal_damage(u, t, sk, cond_mult(t), is_basic=(sk.get('type') == '普攻'))
             else:
                 if eff['target'][0] in ('enemy_all', 'enemy_front', 'enemy_back') and len(targets) > 1:
                     mult *= 1.0 / math.sqrt(len(targets))
                 for t in targets:
-                    self.deal_damage(u, t, sk, mult, is_basic=(sk['type'] == '普攻'))
+                    self.deal_damage(u, t, sk, cond_mult(t), is_basic=(sk['type'] == '普攻'))
             # 甘宁 百骑：首回合必定追击一次
             if u.first_round_chase and self.round == 1 and not u.first_round_used:
                 u.first_round_used = True
@@ -2229,6 +2498,24 @@ class Battle:
                     if t.alive:
                         self.deal_damage(u, t, sk, u.first_round_chase)
                         break
+            # 连击：普攻追加段。可能来自自身（必定/概率/暴击触发）或我方连击光环
+            if sk.get('type') == '普攻' and u.alive:
+                rate = u.combo_rate + u.team_bonus('combo')
+                extra = 0
+                if u.combo_always:
+                    extra += 1
+                if rate and self.rng.random() < rate:
+                    extra += 1
+                if u.combo_on_crit and getattr(self, '_last_crit', False):
+                    extra += 1
+                    while extra < u.combo_chain and self.rng.random() < 0.5:
+                        extra += 1
+                for _ in range(extra):
+                    t = next((x for x in targets if x.alive), None)
+                    if t is None:
+                        break
+                    self.ev('combo', unit=u.name, side=u.side, dst=t.name, dst_side=t.side)
+                    self.deal_damage(u, t, sk, cond_mult(t), is_basic=True, chain=False)
             if eff['true_pct']:
                 for t in targets:
                     lost = max(0.0, t.max_hp - t.hp)
@@ -2239,6 +2526,13 @@ class Battle:
                         if t.hp <= 0:
                             self._kill(t, u, 0)
         # 普攻附加：连续突刺 / 概率追击 / 概率眩晕
+        if eff.get('mark'):
+            for t in (hit_targets or self.targets(u, eff['target'])):
+                t.mark = {'turns': eff['mark']['turns'], 'src': u, 'hits': eff['mark'].get('hits', 0)}
+                self.ev('mark', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side,
+                        turns=eff['mark']['turns'])
+        if eff.get('lei_burst'):
+            self.lei_burst = {'turns': eff['lei_burst'], 'src': u}
         if sk['type'] == '普攻' and hit_targets:
             if u.basic_multi:
                 hits, per, first_crit = u.basic_multi
@@ -2248,6 +2542,9 @@ class Battle:
                     for t in list(hit_targets):
                         if t.alive:
                             self.deal_damage(u, t, sk, per, is_basic=True)
+                            if getattr(u, 'illusion', None) and self.rng.random() < u.illusion[0]:
+                                if sum(1 for x in self.units if x.is_summon and x.side == u.side) < 12:
+                                    self.summon(u, (1, u.illusion[1], 3))
                 u.forced_crit = 0
             if u.extra_hit and self.rng.random() < u.extra_hit[0]:
                 for t in list(hit_targets):
@@ -2289,9 +2586,18 @@ class Battle:
                 if t.buffs:
                     for _ in range(min(eff['dispel'], len(t.buffs))):
                         t.buffs.pop()
+                if getattr(t, 'mark', None):
+                    t.mark = None
                     self.ev('dispel', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side)
+        # 2026-12-12 偷取增益（司马懿狼顾、吕蒙袭荆州）
+        if u.buff_steal:
+            for t in (hit_targets or self.targets(u, eff['target'])):
+                for _ in range(min(u.buff_steal, len(t.buffs))):
+                    b = t.buffs.pop()
+                    u.buffs.append(b)
+                    self.ev('steal_buff', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side)
         if eff['summon']:
-            self.summon(u, eff['summon'])
+            self.summon(u, eff['summon'], eff.get('summon_split', 0))
         if eff['extra_action']:
             u.extra_action = True
         # 治疗
@@ -2315,6 +2621,12 @@ class Battle:
                 self.ev('shield', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side,
                         amount=int(round(add)), skill=sk.get('name', ''))
         # 怒气
+        if eff.get('rage_steal'):
+            for t in self.targets(u, ['enemy_single', 0] if eff['damage'] else ['enemy_all', 0]):
+                take = min(t.rage, eff['rage_steal'])
+                t.rage -= take
+                u.rage = min(100.0, u.rage + take)
+                self.ev('rage', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side, amount=-round(take))
         if eff['rage']:
             targets = self.targets(u, eff['heal_target'])
             for t in targets:
@@ -2355,8 +2667,8 @@ class Battle:
                 stacks = 1
             targets = self.targets(u, ('enemy_all' if enemy_side else 'ally_all'))
             for t in targets:
-                if kind in ('灼烧', '剧毒', '雷印'):
-                    cap = u.lei_stack_max if kind == '雷印' else u.dot_stack_max
+                if kind in ('灼烧', '剧毒', '雷印', '流血'):
+                    cap = u.lei_stack_max if kind == '雷印' else (max(5, u.dot_stack_max) if kind == '流血' else u.dot_stack_max)
                     old = t.dots.get(kind)
                     if old and cap:
                         stacks = min(cap, old['stacks'] + stacks)
@@ -2368,6 +2680,10 @@ class Battle:
                     t.dots[kind] = {'stacks': stacks, 'turns': dur, 'src': u,
                                     'crit': u.dot_crit, 'burn': u.burn_dot_bonus,
                                     'lei_dr': 0.05 if u.lei_stack_max else 0.0}
+                    if kind == '剧毒' and getattr(u, 'poison_detonate', False) and t.dots[kind]['stacks'] >= 8:
+                        det = int(u.stat('智谋') * 0.4 * t.dots[kind]['stacks'])
+                        del t.dots[kind]
+                        self.flat_damage(u, t, det, sk)
                     if EMIT_DETAIL_EVENTS:
                         self.ev('dot_apply', src=u.name, src_side=u.side, dst=t.name,
                                 dst_side=t.side, dot=kind, stacks=stacks)
@@ -2412,11 +2728,25 @@ class Battle:
                                     a.rage = min(100.0, a.rage + u.team_taunt_rage)
                     elif u.resist_refund:
                         u.rage = min(100.0, u.rage + 50.0 * u.resist_refund)
+        if eff.get('heal_block'):
+            for t in self.targets(u, ['enemy_single', 0] if eff['damage'] else ['enemy_all', 0]):
+                t.status['禁疗'] = max(t.status.get('禁疗', 0), eff['heal_block'])
+                self.ev('debuff', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side, status='禁疗')
+        if '不死' in desc and '免控' in desc:
+            u.no_death_rounds = max(getattr(u, 'no_death_rounds', 0), 2)
+            u.immune_control = True
         # 破甲标记
-        m = re.search(r'破甲(\d+)%', desc)
+        m = re.search(r'(?:破甲(\d+)%|(\d+)%破甲)', desc)
         if m:
             for t in [x for x in self.units if x.alive and x.side != u.side]:
                 t.status['破甲'] = max(t.status.get('破甲', 0), 2)
+                t.armor_stacks = getattr(t, 'armor_stacks', 0) + 1
+                if getattr(u, 'break3', False) or eff.get('break3'):
+                    if t.armor_stacks >= 3:
+                        u.forced_crit = 1
+                        t.armor_stacks = 0
+                        t.next_time += 1000.0 * 0.2 / max(1.0, t.speed())
+                        self.ev('delay', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side, amount=20)
                 if EMIT_DETAIL_EVENTS:
                     self.ev('debuff', src=u.name, src_side=u.side, dst=t.name,
                             dst_side=t.side, status='破甲')
@@ -2444,6 +2774,49 @@ class Battle:
                 for a in allies:
                     for b in snapshot:
                         a.add_buff(b['stat'], b['value'], b['turns'], src=u)
+        # ---- 机制补充：行动条 / 隐匿 / 引爆 / 夺增益 / 层数阈值 ----
+        m = re.search(r'反弹\s*(\d+)%', desc) or re.search(r'(\d+)%\s*反弹', desc)
+        if m:
+            u.reflect_pct = max(getattr(u, 'reflect_pct', 0), int(m.group(1)) / 100.0)
+        if '护盾被击破时' in desc:
+            m = re.search(r'防御[×xX*]\s*(\d+(?:\.\d+)?)', desc)
+            if m:
+                u.shield_break_reflect = float(m.group(1))
+            if '眩晕' in desc:
+                u.shield_break_stun = True
+            m = re.search(r'护盾被击破时[^。；]*?攻击[-－]\s*(\d+)%', desc)
+            if m:
+                u.shield_break_atkdown = int(m.group(1)) / 100.0
+        if '击退' in desc and '行动条' in desc:
+            m = re.search(r'行动条(\d+)%', desc)
+            if m:
+                pct = int(m.group(1)) / 100.0
+                pool = [x for x in self.units if x.alive and x.side != u.side]
+                if pool:
+                    t = max(pool, key=lambda x: x.hp)
+                    t.next_time += 1000.0 * pct / max(1.0, t.speed())
+                    self.ev('delay', src=u.name, src_side=u.side, dst=t.name,
+                            dst_side=t.side, amount=int(pct * 100))
+        if ('不可选中' in desc or '不可被选中' in desc or '隐匿' in desc or '装死' in desc):
+            m = re.search(r'(\d+)回合', desc)
+            rounds = int(m.group(1)) if m else 1
+            u.untargetable = max(getattr(u, 'untargetable', 0), rounds)
+            self.ev('untargetable', unit=u.name, side=u.side, rounds=rounds)
+        if '引爆' in desc and ('持续伤害' in desc or '灼烧' in desc or '剧毒' in desc):
+            m = re.search(r'每层(\d+)%', desc)
+            pct = int(m.group(1)) / 100.0 if m else 0.6
+            for t in [x for x in self.units if x.alive and x.side != u.side]:
+                total = 0.0
+                for kind, info in list(t.dots.items()):
+                    total += info['stacks'] * pct
+                    del t.dots[kind]
+                if total > 0:
+                    self.flat_damage(u, t, int(u.stat('智谋') * total), sk)
+        if ('夺取' in desc or '偷取' in desc or '掠夺' in desc) and '增益' in desc:
+            for t in [x for x in self.units if x.alive and x.side != u.side and x.buffs]:
+                u.buffs.append(t.buffs.pop())
+                self.ev('steal', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side)
+                break
         # 战法后团队机制
         if sk['type'] == '战法':
             for name in ('奇正相生', '鼓舞'):
@@ -2456,6 +2829,40 @@ class Battle:
                         for a in team: a.perm['effect_hit'] += vals[0] / 100.0
             if u.after_skill_extra:
                 u.extra_action = True
+
+    def _cond_ok(self, u, t, cond):
+        cond = cond or ''
+        if '后排' in cond: return t.row == 'back'
+        if '前排' in cond: return t.row == 'front'
+        if '剧毒' in cond or '中毒' in cond: return '剧毒' in t.dots
+        if '流血' in cond: return '流血' in t.dots
+        if '缴械' in cond: return bool(t.status.get('缴械'))
+        if '灼烧' in cond: return '灼烧' in t.dots
+        if '雷印' in cond: return '雷印' in t.dots
+        if '眩晕' in cond: return '眩晕' in t.status
+        if '虚弱' in cond: return '虚弱' in t.status
+        if '负面' in cond: return bool(t.status) or bool(t.dots)
+        if '已受伤' in cond: return t.hp < t.max_hp
+        if '有护盾' in cond: return t.shield > 0
+        m = re.search(r'兵力低于(\d+)%', cond)
+        if m: return t.hp / max(1, t.max_hp) < int(m.group(1)) / 100.0
+        m = re.search(r'兵力高于(\d+)%', cond)
+        if m: return t.hp / max(1, t.max_hp) >= int(m.group(1)) / 100.0
+        if '兵力高于自身' in cond: return t.hp > u.hp
+        if '有骑兵' in cond: return any(x.alive and x.side != u.side and x.troop == '骑兵' for x in self.units)
+        if '有魏将' in cond: return any(x.alive and x.side != u.side and x.faction == '魏' for x in self.units)
+        if '有蜀将' in cond: return any(x.alive and x.side != u.side and x.faction == '蜀' for x in self.units)
+        if '有吴将' in cond: return any(x.alive and x.side != u.side and x.faction == '吴' for x in self.units)
+        if '人数劣势' in cond or '少于敌方' in cond:
+            a = sum(1 for x in self.units if x.alive and x.side == u.side and not x.is_summon)
+            b = sum(1 for x in self.units if x.alive and x.side != u.side and not x.is_summon)
+            return a < b
+        if '首回合' in cond: return self.round == 1
+        if '速度快于目标' in cond: return u.speed() > t.speed()
+        if '速度低于自己' in cond: return t.speed() < u.speed()
+        m = re.search(r'目标为([\u4e00-\u9fa5]{2,4})', cond)
+        if m: return t.name == m.group(1)
+        return False
 
     def flat_damage(self, src, dst, amount, sk):
         """固定值伤害（苦肉计等），只吃防御减伤与护盾，不走命中/暴击。"""
@@ -2571,7 +2978,7 @@ class Battle:
             self.ev('deathmatch_end', unit=a.name, side=a.side)
             self.deathmatch = None
 
-    def summon(self, u, spec):
+    def summon(self, u, spec, split=0):
         count, coef, duration = spec
         if u.summon_boost:
             coef = max(coef, u.summon_boost[0])
@@ -2598,6 +3005,9 @@ class Battle:
             m.max_hp = max(1, int(u.max_hp * coef))
             m.hp = m.max_hp
             m.next_time = u.next_time
+            m.split = split
+            m.split_coef = coef
+            m.split_duration = duration
             m.battle = self
             m.team_units = [x for x in self.units if x.side == u.side]
             self.units.append(m)
@@ -2760,6 +3170,8 @@ class Battle:
             raw *= 1 + src.dmg_vs_full
         if src.dmg_vs_high and dst.hp / max(1, dst.max_hp) >= src.dmg_vs_high[0] / 100.0:
             raw *= 1 + src.dmg_vs_high[1]
+        if getattr(src, 'mark_bonus', None) and getattr(dst, 'mark', None):
+            raw *= 1 + min(src.mark_bonus[1], src.mark_bonus[0] * self.round)
         if src.armor_break_bonus and dst.status.get('破甲'):
             raw *= 1 + src.armor_break_bonus
         if src.chase_bonus and ('追击' in desc or '连射' in desc or '次' in desc):
@@ -2802,13 +3214,18 @@ class Battle:
             is_crit = True
         if src.crit_vs_leiyin and sk.get('type') == '战法' and dst.dots.get('雷印'):
             is_crit = True
+        self._last_crit = is_crit
         if is_crit:
             raw *= src.crit_dmg()
         if is_crit and dst.crit_reduce:
             raw *= 1 - dst.crit_reduce
         # 防御减伤 + 天赋
-        dtype = 'strategy' if '策略' in desc else 'physical'
-        dr = dst.damage_reduction(dtype)
+        if '真实伤害' in desc:
+            dtype = 'true'
+            dr = 0.0
+        else:
+            dtype = 'strategy' if '策略' in desc else 'physical'
+            dr = dst.damage_reduction(dtype)
         if dst.status.get('虚弱') and any(a.team_ignores_weak for a in allies):
             dr -= 0.15
         if dst.low_hp and dst.low_hp[1] in ('防御', '全属性') and dst.hp / max(1, dst.max_hp) < dst.low_hp[0] / 100.0:
@@ -2859,6 +3276,28 @@ class Battle:
                     if a.alive and a.side == dst.side and a.shield_break_heal:
                         self.heal(a, dst, pct=a.shield_break_heal)
                         break
+                # 护盾击破反制：反伤 / 眩晕 / 降攻
+                if getattr(dst, 'shield_break_reflect', 0) and src.alive:
+                    back = max(1, int(dst.stat('统御') * dst.shield_break_reflect))
+                    src.hp -= back
+                    self.ev('reflect', src=dst.name, src_side=dst.side, dst=src.name,
+                            dst_side=src.side, dmg=back)
+                    if src.hp <= 0:
+                        self._kill(src, dst, depth)
+                if getattr(dst, 'shield_break_stun', False) and src.alive:
+                    src.status['眩晕'] = max(src.status.get('眩晕', 0), 1)
+                    self.ev('control', src=dst.name, src_side=dst.side, dst=src.name,
+                            dst_side=src.side, status='眩晕')
+                for a in [x for x in self.units if x.alive and x.side == dst.side and getattr(x, 'shield_break_dr', None)]:
+                    per, cap = a.shield_break_dr
+                    a.dr_stacks = getattr(a, 'dr_stacks', 0) + 1
+                    if a.dr_stacks <= cap:
+                        a.perm['dr'] += per
+                if getattr(dst, 'shield_break_atkdown', 0) and src.alive:
+                    src.add_buff('atk', -dst.shield_break_atkdown, 2, src=dst)
+                    self.ev('buff', src=dst.name, src_side=dst.side, dst=src.name,
+                            dst_side=src.side, stat='攻击',
+                            amount=-int(dst.shield_break_atkdown * 100), turns=2)
         # 主将代伤（典韦/曹洪）
         main = (getattr(dst, 'team_units', None) or [dst])[0]
         if dmg >= dst.hp and dst is main:
@@ -2875,8 +3314,33 @@ class Battle:
                     self.heal(guard, dst, pct=guard.bodyguard_heal)
                 if guard.hp <= 0:
                     self._kill(guard, src, 0)
+        # 伤害分担（替最低血友军分伤）
+        sharer = next((a for a in self.units if a.alive and a.side == dst.side
+                       and a is not dst and getattr(a, 'share_pct', 0) > 0), None)
+        if sharer and dmg > 1:
+            part = int(dmg * sharer.share_pct)
+            if part > 0:
+                dmg -= part
+                sharer.hp -= part
+                self.ev('share', src=src.name, src_side=src.side, dst=dst.name,
+                        dst_side=dst.side, guard=sharer.name, guard_side=sharer.side, dmg=part)
+                if sharer.hp <= 0:
+                    self._kill(sharer, src, 0)
         dst.hp -= dmg
         self.ev('damage', src=src.name, src_side=src.side, dst=dst.name, dst_side=dst.side, skill=sk['name'], dmg=dmg, crit=is_crit, dst_hp=round(dst.hp))
+        # 伤害反弹（反噬/铁壁）
+        if dmg > 0 and getattr(dst, 'reflect_pct', 0) > 0 and src.alive:
+            back = max(1, int(dmg * dst.reflect_pct))
+            src.hp -= back
+            self.ev('reflect', src=dst.name, src_side=dst.side, dst=src.name,
+                    dst_side=src.side, dmg=back)
+            if src.hp <= 0:
+                self._kill(src, dst, depth)
+        # 斩杀：目标兵力低于阈值时直接击溃
+        if dst.alive and getattr(src, 'execute_below', 0) > 0 and dst.hp / max(1, dst.max_hp) < src.execute_below:
+            dst.hp = 0
+            self.ev('execute', src=src.name, src_side=src.side, dst=dst.name, dst_side=dst.side)
+            self._kill(dst, src, depth)
         if is_crit and src.crit_rage:
             src.rage = min(100.0, src.rage + src.crit_rage)
         if dst.hit_atk_ramp:
@@ -2957,6 +3421,12 @@ class Battle:
                 src.buffs.append(don.buffs.pop())
 
     def _kill(self, u, killer, depth):
+        if getattr(u, 'no_death_rounds', 0) > 0:
+            u.hp = 1
+            return
+        if getattr(u, 'undeath_first', False) and not self.any_death:
+            u.hp = 1
+            return
         if u.flags.get('不屈') is not None and '不屈' in u.flags and not u.unyielding_used:
             u.unyielding_used = True
             u.hp = 1
@@ -2983,6 +3453,7 @@ class Battle:
                 return
         u.hp = 0
         u.alive = False
+        self.any_death = True
         self.ev('death', unit=u.name, side=u.side)
         # 姜维 天水麒麟儿：每名蜀将阵亡叠全属性
         for a in [x for x in self.units if x.alive and x.side == u.side and x.ally_death_allstats]:
@@ -3016,6 +3487,10 @@ class Battle:
                             dst_side=e.side, skill='雷伤', dmg=dmg, crit=False, dst_hp=round(e.hp))
                     if e.hp <= 0:
                         self._kill(e, a, 0)
+            # 召唤物阵亡后立即再召唤（大贤良师等）
+            for a in [x for x in self.units if x.alive and x.side == u.side and getattr(x, 'summon_resummon', 0) > 0]:
+                a.summon_resummon -= 1
+                self.summon(a, (1, 0.3, 3))
         # 赵云 常山赵子龙：友军阵亡时突入敌方后排
         for a in [x for x in self.units if x.alive and x.side == u.side and x.ally_death_strike]:
             pool = [x for x in self.units if x.alive and x.side != u.side]
@@ -3039,6 +3514,21 @@ class Battle:
                 e.hp -= max(1, int(u.stat('武勇') * u.death_damage))
                 if e.hp <= 0:
                     self._kill(e, u, 0)
+        # 2026-12-12 黄盖「一将功成」：阵亡时按已损失兵力对敌方全体爆一次
+        if u.death_aoe_losthp:
+            lost = max(0.0, u.max_hp - u.hp)
+            amt = int(lost * u.death_aoe_losthp)
+            if amt > 0:
+                for e in [x for x in self.units if x.alive and x.side != u.side]:
+                    amt2 = max(1, int(amt * (1 - min(0.9, e.damage_reduction('strategy')))))
+                    e.hp -= amt2
+                    self.ev('damage', src=u.name, src_side=u.side, dst=e.name, dst_side=e.side,
+                            skill='一将功成', dmg=amt2, crit=False, dst_hp=round(e.hp))
+                    if e.hp <= 0:
+                        self._kill(e, u, 0)
+        # 2026-12-12 暴而无恩：友军阵亡，众叛亲离
+        for a in [x for x in self.units if x.alive and x.side == u.side and x.ally_death_atk_pen]:
+            a.perm['atk'] -= a.ally_death_atk_pen
         if u.death_team_atk:
             for a in [x for x in self.units if x.alive and x.side == u.side]:
                 a.perm['atk'] += u.death_team_atk
@@ -3077,7 +3567,10 @@ class Battle:
         base = flat if flat is not None else tgt.max_hp * (pct or 0)
         out_aura = sum(a.team_heal_out for a in (getattr(src, 'team_units', None) or []) if a.alive)
         in_aura = sum(a.team_heal_in for a in (getattr(tgt, 'team_units', None) or []) if a.alive)
-        amount = base * (1 + src.perm['heal'] + src.buff_sum('heal') + src.heal_boost + out_aura + in_aura)
+        if tgt.status.get('禁疗'):
+            amount = 0
+        else:
+            amount = base * (1 + src.perm['heal'] + src.buff_sum('heal') + src.heal_boost + out_aura + in_aura)
         red = max([a.poison_heal_reduce for a in self.units
                    if a.alive and a.side != tgt.side] or [0])
         if red and tgt.dots.get('剧毒'):
@@ -3098,13 +3591,32 @@ class Battle:
         if self.round > MAX_ROUNDS:
             self.judge()
             return
+        lb = getattr(self, 'lei_burst', None)
+        if lb:
+            lb['turns'] -= 1
+            if lb['turns'] <= 0:
+                src = lb.get('src')
+                es = [x for x in self.units if x.alive and x.side != (src.side if src else 0)]
+                stacks = sum(x.dots.get('雷印', {}).get('stacks', 0) for x in es)
+                for x in es:
+                    x.dots.pop('雷印', None)
+                if src and src.alive and stacks and es:
+                    t = max(es, key=lambda x: x.hp)
+                    self.flat_damage(src, t, int(src.stat('智谋') * 0.6 * stacks), {'name': '雷印爆发'})
+                self.lei_burst = None
         # 召唤物持续时间
         for m in list(self.units):
             if m.is_summon:
                 m.duration -= 1
                 if m.duration <= 0 or (m.summoner and not m.summoner.alive):
-                    m.alive = False
-                    self.units.remove(m)
+                    if (getattr(m, 'split', 0) and m.summoner and m.summoner.alive
+                            and sum(1 for x in self.units if x.is_summon and x.side == m.side) < 24):
+                        self.units.remove(m)
+                        for _ in range(m.split):
+                            self.summon(m.summoner, (1, getattr(m, 'split_coef', 0.3), getattr(m, 'split_duration', 3)), m.split)
+                    else:
+                        m.alive = False
+                        self.units.remove(m)
         for u in self.units:
             if not u.alive:
                 continue
@@ -3126,11 +3638,35 @@ class Battle:
                     for k in SIX:
                         u.perm['stat_' + k] += per
                     u.round_ramp_stacks += 1
+            # 2026-12-12 司马懿「三国归晋」：活得久，就在吸所有人
+            if u.stat_steal and self.round >= u.stat_steal[0]:
+                pct = u.stat_steal[1]
+                for b in [x for x in self.units if x.alive and x is not u]:
+                    for k in SIX:
+                        u.perm['stat_' + k] += pct
+                        b.perm['stat_' + k] -= pct
+                self.ev('stat_steal', unit=u.name, side=u.side, pct=round(pct * 100))
+            # 2026-12-12 陆逊「忍」：这一回合不出手，就是攒势
+            if u.charge_stack and getattr(u, 'charge_wait', 0) > 0:
+                stat, per, mx = u.charge_stack
+                if u.charge_layers < mx:
+                    u.charge_layers += 1
+                    if stat == '全属性':
+                        for k in SIX:
+                            u.perm['stat_' + k] += per
+                    else:
+                        u._add_perm(stat, per)
+                    self.ev('charge', unit=u.name, side=u.side, layers=u.charge_layers)
+                u.charge_wait -= 1
             if u.team_regen:
                 for a in [x for x in self.units if x.alive and x.side == u.side]:
                     self.heal(u, a, pct=u.team_regen)
             if u.self_regen:
                 self.heal(u, u, pct=u.self_regen)
+            if getattr(u, 'round_summon', None):
+                cnt, _nm, coef = u.round_summon
+                if sum(1 for x in self.units if x.is_summon and x.side == u.side) < 12:
+                    self.summon(u, (cnt, coef, 3))
             if u.team_rage_round:
                 for a in [x for x in self.units if x.alive and x.side == u.side]:
                     a.rage = min(100.0, a.rage + u.team_rage_round)
@@ -3257,6 +3793,20 @@ class Battle:
                     t.hp -= max(1, int(u.stat('智谋') * u.flags['策略追击'][0] / 100.0))
                     if t.hp <= 0:
                         self._kill(t, u, 0)
+        for u in list(self.units):
+            mk = getattr(u, 'mark', None)
+            if not mk:
+                continue
+            mk['turns'] -= 1
+            if mk['turns'] <= 0:
+                src = mk.get('src')
+                if src and src.alive and mk.get('hits') and u.alive:
+                    sk = src.skills.get('普攻') or {'name': '印记追击', 'type': '普攻', 'main': '武勇',
+                                                   'sub': '机变', 'desc': '', 'mult': '100%', 'cd': 0}
+                    for _ in range(mk['hits']):
+                        if u.alive:
+                            self.deal_damage(src, u, sk, 1.0)
+                u.mark = None
         self.resolve_deathmatch()
         if self.check_end():
             return
@@ -3651,6 +4201,17 @@ def write_reports(path, one, five, cov, cov_map, n_pairs, n5, avg_round=0, timeo
         f.write('\n'.join(lines))
     with open(os.path.join(path, '覆盖率.json'), 'w', encoding='utf-8') as f:
         json.dump(cov, f, ensure_ascii=False, indent=2)
+
+
+# ---- 人物特性引擎：让每名武将的被动/奇谋/战法成为只属于他的一条规则 ----
+try:
+    try:
+        from . import traits as _traits
+    except ImportError:
+        import traits as _traits
+    _traits.install()
+except Exception as _e:          # 特性引擎出问题时，原战斗流程照常运行
+    print(f'[traits] 未能接入：{_e!r}', file=sys.stderr)
 
 
 def main():

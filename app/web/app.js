@@ -72,7 +72,7 @@ const FEATURES = {
   campaign: { name: '征战', stage: 0 },
   roster: { name: '武将', stage: 0 },
   quest: { name: '任务', stage: 0 },
-  recruit: { name: '招募', stage: 2 },
+  recruit: { name: '招募', stage: 0 },
   story: { name: '剧情', stage: 3 },
   growth: { name: '养成', stage: 5 },
   bag: { name: '背包', stage: 7 },
@@ -178,6 +178,8 @@ function catChip(cat) {
 function itemShort(type, key) {
   if (type === 'skillBook') { const i = skillBookInfo(key); return { name: i.skill, tier: `${i.tier}阶`, desc: i.desc }; }
   if (type === 'tacticBook') { const i = tacticBookInfo(key); return { name: i.strat, tier: `${i.tier}阶`, desc: i.desc }; }
+  if (type === 'skillFrag') { const i = skillFragInfo(key); return { name: i.skill, tier: '碎片', desc: '5 个合成 1 阶技能书；升阶消耗翻倍' }; }
+  if (type === 'tacticFrag') { const i = tacticFragInfo(key); return { name: i.strat, tier: '碎片', desc: '5 个合成 1 阶战法书；升阶消耗翻倍' }; }
   if (type === 'relic') { const r = (S.relics || {})[key] || {}; return { name: r.name || key, tier: r.rarity || '秘宝', desc: itemDesc('relic', key) }; }
   return { name: key, tier: '神器', desc: itemDesc(type, key) };
 }
@@ -293,6 +295,69 @@ function tacticBookInfo(key) {
   }
   return { key, tier, strat, desc: STRATAGEMS[strat] || '三十六计' };
 }
+function skillFragKey(skill) { return `技能书碎片·${skill}`; }
+function tacticFragKey(strat) { return `战法书碎片·${strat}`; }
+function skillFragInfo(key) {
+  const m = /^技能书碎片·(.+)$/.exec(key || '');
+  return { key, skill: m ? m[1] : '' };
+}
+function tacticFragInfo(key) {
+  const m = /^战法书碎片·(.+)$/.exec(key || '');
+  return { key, strat: m ? m[1] : '' };
+}
+function bookFragNeed(tier) { return 10 * Math.pow(2, Math.max(0, (tier || 1) - 1)); }
+function craftSkillBook(skill) {
+  const frag = skillFragKey(skill);
+  if ((S.inventory[frag] || 0) < 5) { flash(`需要 5 个${frag}`); return; }
+  S.inventory[frag] -= 5;
+  const key = `技能书·1阶·${skill}`;
+  S.inventory[key] = (S.inventory[key] || 0) + 1;
+  saveInventory(); renderBag();
+  flash(`合成 ${key}`);
+}
+function craftTacticBook(strat) {
+  const frag = tacticFragKey(strat);
+  if ((S.inventory[frag] || 0) < 5) { flash(`需要 5 个${frag}`); return; }
+  S.inventory[frag] -= 5;
+  const key = `战法书·1阶·${strat}`;
+  S.inventory[key] = (S.inventory[key] || 0) + 1;
+  saveInventory(); renderBag();
+  flash(`合成 ${key}`);
+}
+
+let _autoCrafting = false;
+function autoCraftFragments() {
+  if (_autoCrafting) return 0;
+  _autoCrafting = true;
+  let made = 0;
+  for (const k of Object.keys(S.inventory)) {
+    const n = S.inventory[k] || 0;
+    if (n < 5) continue;
+    if (k.startsWith('技能书碎片·')) {
+      const skill = k.slice('技能书碎片·'.length);
+      const times = Math.floor(n / 5);
+      S.inventory[k] = n - times * 5;
+      if (!S.inventory[k]) delete S.inventory[k];
+      const book = `技能书·1阶·${skill}`;
+      S.inventory[book] = (S.inventory[book] || 0) + times;
+      made += times;
+    } else if (k.startsWith('战法书碎片·')) {
+      const strat = k.slice('战法书碎片·'.length);
+      const times = Math.floor(n / 5);
+      S.inventory[k] = n - times * 5;
+      if (!S.inventory[k]) delete S.inventory[k];
+      const book = `战法书·1阶·${strat}`;
+      S.inventory[book] = (S.inventory[book] || 0) + times;
+      made += times;
+    }
+  }
+  _autoCrafting = false;
+  if (made) {
+    saveInventory();
+    if (typeof renderBag === 'function' && !$('#bag').hidden) renderBag();
+  }
+  return made;
+}
 const ITEM_TABLES = { artifact: ARTIFACTS };
 function relicDesc(key) {
   const r = (S.relics || {})[key];
@@ -302,6 +367,7 @@ function relicDesc(key) {
 function itemDesc(type, key) {
   if (type === 'skillBook') return skillBookInfo(key).desc;
   if (type === 'tacticBook') return tacticBookInfo(key).desc;
+  if (type === 'skillFrag' || type === 'tacticFrag') return '5 个碎片合成 1 阶书；后续每阶升阶所需碎片翻倍（10/20/40/80）。';
   if (type === 'relic') return relicDesc(key);
   const a = ARTIFACTS[key] || {};
   return (effLabel(a.stats || {}) + (a.desc ? ' · ' + a.desc : '')) || '神器';
@@ -365,7 +431,7 @@ function loadClears() {
   catch (e) { S.clears = {}; }
 }
 function saveClears() { localStorage.setItem('sg_clears', JSON.stringify(S.clears || {})); }
-function playerLevel() { return Math.min(100, 1 + Math.floor(((S.progress.unlocked || 1) - 1) / 7)); }
+function playerLevel() { return Math.min(100, 1 + Math.floor(((S.progress.unlocked || 1) - 1) / 5)); }
 function syncPlayerLevel() { S.config.level = playerLevel(); }
 function loadInventory() {
   try {
@@ -1291,7 +1357,7 @@ function teamAdd(name) {
   return false;
 }
 /* 星力：队伍总星力上限随将星塔层数提升（初始10，每10层+1，上限39） */
-const STAR_BASE = 10, STAR_MAX = 39, STAR_PER_FLOOR = 10;
+const STAR_BASE = 30, STAR_MAX = 39, STAR_PER_FLOOR = 10;
 function starOf(name) { return Math.max(1, Math.min(8, Number((S.by[name] || {}).star) || 1)); }
 function teamStar() { return teamActive().reduce((sum, n) => sum + starOf(n), 0); }
 function starCap() { return Math.min(STAR_MAX, STAR_BASE + Math.floor((S.tower.best || 1) / STAR_PER_FLOOR)); }
@@ -2395,18 +2461,19 @@ const DECOMPOSE_REWARD = {
 };
 function decomposeBooks(name) {
   const u = S.by[name] || {};
-  const tier = { 普通: 1, 精良: 2, 传奇: 3, 绝世: 4 }[u.rarity] || 1;
-  const books = [];
+  const amt = { 普通: 2, 精良: 2, 传奇: 3, 绝世: 3 }[u.rarity] || 2;
+  const out = {};
   const seen = new Set();
   for (const t of ['被动', '特色']) {
     const sk = u.skills && u.skills[t];
     if (!sk || !sk.name || seen.has(sk.name)) continue;
     seen.add(sk.name);
-    books.push(`技能书·${tier}阶·${sk.name}`);
+    const k = skillFragKey(sk.name);
+    out[k] = (out[k] || 0) + amt;
   }
   const zh = u.skills && (u.skills['战法'] || u.skills['奇谋']);
-  if (zh && zh.name) books.push(`战法书·${tier}阶·${zh.name}`);
-  return books;
+  if (zh && zh.name) out[tacticFragKey(zh.name)] = (out[tacticFragKey(zh.name)] || 0) + amt;
+  return out;
 }
 function decomposeCore(name) {
   if (!S.owned.includes(name)) return null;
@@ -2428,9 +2495,9 @@ function decomposeCore(name) {
   delete S.unitProgress[name];
   S.inventory['将魂'] = (S.inventory['将魂'] || 0) + rw.soul;
   S.inventory['魂石'] = (S.inventory['魂石'] || 0) + rw.stone;
-  books.forEach(b => { S.inventory[b] = (S.inventory[b] || 0) + 1; });
+  Object.entries(books).forEach(([k, v]) => { S.inventory[k] = (S.inventory[k] || 0) + v; });
   S.achieve.stats.decomposes = (S.achieve.stats.decomposes || 0) + 1;
-  return { soul: rw.soul, stone: rw.stone, books };
+  return { soul: rw.soul, stone: rw.stone, books: Object.entries(books).map(([k, v]) => `${k}×${v}`) };
 }
 function decomposeUnit(name) {
   if (!S.owned.includes(name)) return;
@@ -2439,11 +2506,13 @@ function decomposeUnit(name) {
   if (expBusyNames().includes(name)) { flash('该武将正在内政派遣中，暂不可分解'); return; }
   const u = S.by[name] || {};
   const rw = DECOMPOSE_REWARD[u.rarity] || DECOMPOSE_REWARD.普通;
-  const books = decomposeBooks(name);
+  const frags = decomposeBooks(name);
+  const books = Object.entries(frags).map(([k, v]) => `${k}×${v}`);
   const gain = `将魂${rw.soul}、魂石${rw.stone}${books.length ? '、' + books.join('、') : ''}`;
   if (!confirm(`确定分解 ${name}？\n将获得 ${gain}，该武将永久消失。`)) return;
   const r = decomposeCore(name);
   if (!r) { flash('无法分解该武将'); return; }
+  autoCraftFragments();
   saveInventory(); saveOwned(); saveFormation(); saveUnitProgress(); saveAchieve();
   $('#detail').hidden = true;
   renderRoster(); renderPool(); renderBag();
@@ -2497,22 +2566,28 @@ function confirmBatchDecompose() {
 function upgradeTacticBook(key) {
   const info = tacticBookInfo(key);
   if (info.tier >= 6) return;
-  if ((S.inventory[key] || 0) < 2) { flash('需要 2 本同计同阶战法书'); return; }
+  const frag = tacticFragKey(info.strat);
+  const need = bookFragNeed(info.tier);
+  if ((S.inventory[frag] || 0) < need) { flash(`需要 ${need} 个${frag}`); return; }
   const next = `战法书·${info.tier + 1}阶·${info.strat}`;
-  S.inventory[key] -= 2;
+  S.inventory[frag] -= need;
+  S.inventory[key] = Math.max(0, (S.inventory[key] || 0) - 1);
   S.inventory[next] = (S.inventory[next] || 0) + 1;
   saveInventory(); renderBag();
-  flash(`合成 ${next}`);
+  flash(`升阶 ${next}（消耗 ${need} 碎片）`);
 }
 function upgradeSkillBook(key) {
   const info = skillBookInfo(key);
   if (info.tier >= 5) return;
-  if ((S.inventory[key] || 0) < 2) { flash('需要 2 本同技能同阶技能书'); return; }
+  const frag = skillFragKey(info.skill);
+  const need = bookFragNeed(info.tier);
+  if ((S.inventory[frag] || 0) < need) { flash(`需要 ${need} 个${frag}`); return; }
   const next = `技能书·${info.tier + 1}阶·${info.skill}`;
-  S.inventory[key] -= 2;
+  S.inventory[frag] -= need;
+  S.inventory[key] = Math.max(0, (S.inventory[key] || 0) - 1);
   S.inventory[next] = (S.inventory[next] || 0) + 1;
   saveInventory(); renderBag();
-  flash(`合成 ${next}`);
+  flash(`升阶 ${next}（消耗 ${need} 碎片）`);
 }
 
 function synthesizeArtifact() {
@@ -3073,23 +3148,28 @@ function sweepGainHtml(totals) {
   const entries = Object.entries(totals).filter(([k, v]) => v && k !== 'stamina' && k !== '体力');
   if (!entries.length) return '';
   // 资源在前，特殊物品（技能书/战法书/秘宝等）在后，便于一眼看清战利品
-  const rank = k => k.startsWith('技能书·') || k.startsWith('战法书·') || k.startsWith('秘宝·') ? 1 : 0;
+  const rank = k => k.startsWith('技能书·') || k.startsWith('战法书·') || k.startsWith('技能书碎片·') || k.startsWith('战法书碎片·') || k.startsWith('秘宝·') ? 1 : 0;
   entries.sort((a, b) => rank(a[0]) - rank(b[0]));
   const kinds = entries.filter(([, v]) => v > 0).length;
   return `<div class="sg-title">本次战利品<span class="sg-total">共 ${kinds} 种</span></div><div class="sg-grid">${entries.map(([k, v]) => {
     let type = null;
     if (k.startsWith('技能书·')) type = 'skillBook';
     else if (k.startsWith('战法书·')) type = 'tacticBook';
+    else if (k.startsWith('技能书碎片·')) type = 'skillFrag';
+    else if (k.startsWith('战法书碎片·')) type = 'tacticFrag';
     else if (k.startsWith('秘宝·')) type = 'relic';
     else if (k === '神器碎片') type = 'shard';
     else if (ARTIFACTS[k]) type = 'artifact';
     const meta = type ? itemShort(type, k) : { name: k, tier: '' };
     const icon = type === 'skillBook' ? '书' : type === 'tacticBook' ? '法'
+      : type === 'skillFrag' || type === 'tacticFrag' ? '碎'
       : type === 'relic' ? '宝' : type === 'shard' ? '碎'
         : type === 'artifact' ? '器' : (RES_ICON[k] || '物');
     const tier = (type === 'skillBook' || type === 'tacticBook') ? `<small>${esc(meta.tier)}</small>` : '';
     const label = type === 'skillBook' ? `技能书·${meta.name}`
-      : type === 'tacticBook' ? `战法书·${meta.name}` : meta.name;
+      : type === 'tacticBook' ? `战法书·${meta.name}`
+      : type === 'skillFrag' ? `技能碎片·${meta.name}`
+      : type === 'tacticFrag' ? `战法碎片·${meta.name}` : meta.name;
     return `<div class="sg-item${v < 0 ? ' neg' : ''}" title="${esc(k)}">
       <i class="seal" data-ch="${icon}"></i><b>${esc(label)}${tier}</b><em>${v > 0 ? '+' : ''}${v}</em></div>`;
   }).join('')}</div>`;
@@ -3767,6 +3847,7 @@ async function init() {
   loadClears();
   syncPlayerLevel();
   loadInventory();
+  autoCraftFragments();
   loadUnitProgress();
   migrateEquipAffixes();
   loadOwned();
@@ -4999,17 +5080,14 @@ function buildSecretShop(epoch, nonce = 0) {
   const strats = Object.keys(STRATAGEMS);
   const items = [];
   for (let i = 0; i < 3; i++) {
-    const tier = 1 + Math.floor(rnd() * 5);
-    const pool = skills.filter(k => (SKILL_RARITY.get(k) === (tier <= 2 ? '传奇' : '绝世')));
-    const skill = (pool.length ? pool : skills)[Math.floor(rnd() * (pool.length || skills.length))] || '铁壁';
-    const key = `技能书·${tier}阶·${skill}`;
-    items.push({ id: `sb${i}`, type: 'skillBook', key, tier, price: 8000 + 4000 * tier, cur: '铜钱', stock: 1 });
+    const skill = skills[Math.floor(rnd() * skills.length)] || '铁壁';
+    const key = `技能书碎片·${skill}`;
+    items.push({ id: `sb${i}`, type: 'skillFrag', key, tier: 1, amount: 2, price: 3000, cur: '铜钱', stock: 1 });
   }
   for (let i = 0; i < 3; i++) {
-    const tier = 1 + Math.floor(rnd() * 4);
     const strat = strats[Math.floor(rnd() * strats.length)] || '走为上';
-    const key = `战法书·${tier}阶·${strat}`;
-    items.push({ id: `tb${i}`, type: 'tacticBook', key, tier, price: 400 + 200 * tier, cur: '塔币', stock: 1 });
+    const key = `战法书碎片·${strat}`;
+    items.push({ id: `tb${i}`, type: 'tacticFrag', key, tier: 1, amount: 2, price: 250, cur: '塔币', stock: 1 });
   }
   return { epoch, nonce, items };
 }
@@ -5048,8 +5126,9 @@ function renderSecretShop(grid) {
       if (stock <= 0) return;
       if ((S.inventory[it.cur] || 0) < it.price) { flash(`${it.cur}不足`); return; }
       S.inventory[it.cur] -= it.price;
-      S.inventory[it.key] = (S.inventory[it.key] || 0) + 1;
+      S.inventory[it.key] = (S.inventory[it.key] || 0) + (it.amount || 1);
       it.stock -= 1;
+      autoCraftFragments();
       saveInventory(); saveShopStock(); renderWallet(); renderShop();
       flash(`购买 ${it.key}`);
     };
@@ -5652,97 +5731,117 @@ function roleClassOf(u) {
   if (/军师|术士|谋主/.test(r)) return 'CASTER';
   return 'DPS';
 }
+const FORM_ARCHETYPES = [
+  { id: 'warrior', name: '战士流', front: ['猛将', '骁骑', '虎卫'], back: ['医者', '谋主', '弓手', '刺客'], kit: 'warrior', tip: '前排强攻，后排续航' },
+  { id: 'mage', name: '法师流', front: ['虎卫', '猛将'], back: ['军师', '术士', '谋主', '医者'], kit: 'strategy', tip: '前排抗压，后排策略' },
+  { id: 'counter', name: '反击流', front: ['虎卫', '猛将', '骁骑'], back: ['医者', '谋主'], kit: 'counter', tip: '前排反击，后排治疗' },
+  { id: 'control', name: '控制流', front: ['虎卫', '猛将'], back: ['军师', '术士', '谋主'], kit: 'control', tip: '控制链 + 策略输出' },
+  { id: 'healer', name: '奶妈队', front: ['虎卫', '猛将', '骁骑'], back: ['医者', '谋主', '军师'], kit: 'heal', tip: '双奶续航，磨死对面' },
+];
+function roleHead(u) { return String((u && u.role) || '').split('·')[0]; }
+function kitTextOf(u) { return Object.values((u && u.skills) || {}).map(x => (x && x.desc) || '').join(' '); }
+function kitScoreOf(u, kit) {
+  if (!u) return 0;
+  const t = kitTextOf(u), head = roleHead(u);
+  const n = re => (t.match(re) || []).length;
+  let s = 0;
+  if (kit === 'warrior') { s += n(/暴击|破甲|击杀|追击|连击/g) * 10; if (['猛将', '骁骑', '刺客'].includes(head)) s += 60; }
+  else if (kit === 'strategy') { s += n(/策略/g) * 14; if (['军师', '术士', '谋主'].includes(head)) s += 70; }
+  else if (kit === 'counter') { s += n(/反击|反弹|反伤|荆棘/g) * 22 + n(/减伤|护盾|免伤/g) * 8; if (['虎卫', '护卫'].includes(head)) s += 60; }
+  else if (kit === 'control') { s += n(/眩晕|沉默|恐惧|嘲讽|混乱|魅惑|虚弱/g) * 16; if (['军师', '术士', '谋主'].includes(head)) s += 50; }
+  else if (kit === 'heal') { s += n(/回复|治疗|回血|护盾|驱散/g) * 14; if (['医者', '谋主'].includes(head)) s += 70; }
+  return s;
+}
 function smartFormation() {
   const cap = modeTeamCap();
-  const enemies = S.b || [];
-  const enemyTroops = [...new Set(enemies.map(n => (S.by[n] || {}).troop).filter(Boolean))];
+  const styleEl = $('#formStyle');
+  const want = styleEl ? styleEl.value : 'auto';
   const slots = (S.a || []).slice(0, cap);
   while (slots.length < cap) slots.push(null);
-  const fixedNames = slots.filter(Boolean);
+  const fixed = [];   // 一键上阵/智能编队从空队重建，手动编队请直接拖将
+  const req = (S.mode === 'trial' && S.trialData && S.trialData.req) ? S.trialData.req : null;
+  const enemies = S.b || [];
+  const enemyTroops = [...new Set(enemies.map(n => (S.by[n] || {}).troop).filter(Boolean))];
   const pool = S.units.filter(u => S.owned.includes(u.name) && !enemies.includes(u.name) &&
-    !(S.support || []).includes(u.name));
-  const picks = fixedNames.slice();
-  if (S.mode === 'personal' && S.personalName && !picks.includes(S.personalName) &&
-      pool.some(u => u.name === S.personalName)) {
-    picks.push(S.personalName);
-  }
-  const picksStar = () => picks.reduce((sum, n) => sum + starOf(n), 0);
-  const classes = () => {
-    const c = {};
-    picks.forEach(n => { const cls = roleClassOf(S.by[n]); c[cls] = (c[cls] || 0) + 1; });
-    return c;
-  };
-  const isFrontTroop = u => u.troop === '步兵' || u.troop === '骑兵';
-  const isBackTroop = u => u.troop === '弓兵' || u.troop === '方士';
-  const frontTarget = cap >= 5 ? 3 : Math.max(1, Math.ceil(cap / 2));
-  const score = (u, section) => {
+    !(S.support || []).includes(u.name) && !fixed.includes(u.name));
+  if (S.mode === 'personal' && S.personalName && !fixed.includes(S.personalName) &&
+      pool.some(u => u.name === S.personalName)) fixed.push(S.personalName);
+  const baseScore = (u, section) => {
     let v = unitPower(u);
     enemyTroops.forEach(t => {
       if (TROOP_COUNTER[u.troop] === t) v += 90;
       if (TROOP_COUNTER[t] === u.troop) v -= 45;
     });
     v += (affLevel(u.name) || 0) * 8;
-    const names = [...picks, u.name];
+    const names = [...fixed, u.name];
     (S.bondDefs || []).forEach(b => {
       const have = b.members.filter(m => names.includes(m)).length;
-      if (have >= b.need) v += 140;
-      else if (have > 0) v += have * 12;
+      if (have >= b.need) v += 140; else if (have > 0) v += have * 10;
     });
-    const cls = roleClassOf(u);
-    if (section === 'front') {
-      if (isFrontTroop(u)) v += 130;
-      if (cls === 'TANK') v += 220;
-      else if (cls === 'DPS') v += 90;
-      else v -= 60;
-    } else {
-      if (isBackTroop(u)) v += 130;
-      if (cls === 'HEAL') v += 210;
-      else if (cls === 'CASTER') v += 150;
-      else if (cls === 'ARCHER') v += 125;
-      else v -= 60;
-    }
-    const seen = classes()[cls] || 0;
-    if (seen >= 2) v -= 180 * (seen - 1);
     return v;
   };
-  const trialNeedMore = () => {
-    if (!(S.mode === 'trial' && S.trialData && S.trialData.req)) return null;
-    const req = S.trialData.req;
-    const key = req.type === 'faction' ? 'faction' : 'troop';
-    const have = picks.filter(n => (S.by[n] || {})[key] === req.value).length;
-    return have < req.min ? { key, value: req.value, min: req.min } : null;
+  const build = (arch) => {
+    const picks = fixed.slice();
+    const used = new Set(picks);
+    const picksStar = () => picks.reduce((sum, n) => sum + starOf(n), 0);
+    const fits = (u, section) => section === 'front'
+      ? (arch.front.includes(roleHead(u)) || ['步兵', '骑兵'].includes(u.troop))
+      : (arch.back.includes(roleHead(u)) || ['弓兵', '方士'].includes(u.troop));
+    const score = (u, section) => {
+      let v = baseScore(u, section) * 0.25 + kitScoreOf(u, arch.kit) * 4;
+      if (fits(u, section)) v += 140; else v -= 260;
+      if (section === 'front') {
+        if (roleHead(u) === '虎卫') v += 140;
+        if (['步兵', '骑兵'].includes(u.troop)) v += 80;
+        if (/减伤|护盾|嘲讽/.test(kitTextOf(u))) v += 50;
+      } else {
+        if (['弓兵', '方士'].includes(u.troop)) v += 70;
+        if (roleHead(u) === '医者') v += 60;
+      }
+      const same = picks.filter(n => roleHead(S.by[n]) === roleHead(u)).length;
+      if (same >= 2) v -= 200 * (same - 1);
+      return v;
+    };
+    const take = (section) => {
+      const remain = starCap() - picksStar();
+      const reserve = Math.max(0, cap - picks.length - 1);
+      let cands = pool.filter(u => !used.has(u.name) && starOf(u.name) <= remain - reserve);
+      if (!cands.length) cands = pool.filter(u => !used.has(u.name) && starOf(u.name) <= remain);
+      if (!cands.length) return false;
+      if (req) {
+        const key = req.type === 'faction' ? 'faction' : 'troop';
+        const have = picks.filter(n => (S.by[n] || {})[key] === req.value).length;
+        if (have < req.min) {
+          const matched = cands.filter(u => u[key] === req.value);
+          if (matched.length) cands = matched;
+        }
+      }
+      const pref = cands.filter(u => fits(u, section));
+      const list = (pref.length ? pref : cands).sort((a, b) => score(b, section) - score(a, section));
+      const pick = list[0];
+      picks.push(pick.name); used.add(pick.name);
+      return true;
+    };
+    const frontTarget = cap >= 5 ? 3 : Math.max(1, Math.ceil(cap / 2));
+    let frontCount = picks.filter(n => ['步兵', '骑兵'].includes((S.by[n] || {}).troop)).length;
+    while (picks.length < cap && frontCount < frontTarget) { if (!take('front')) break; frontCount += 1; }
+    while (picks.length < cap) { if (!take('back')) break; }
+    while (picks.length < cap) { if (!take('any')) break; }
+    return picks;
   };
-  const fitCands = (section) => {
-    const remain = starCap() - picksStar();
-    const reserve = Math.max(0, cap - picks.length - 1);
-    const base = pool.filter(u => !picks.includes(u.name) && starOf(u.name) <= remain - reserve);
-    const fallback = base.length ? base : pool.filter(u => !picks.includes(u.name) && starOf(u.name) <= remain);
-    let cands = section === 'front'
-      ? fallback.filter(isFrontTroop)
-      : section === 'back' ? fallback.filter(isBackTroop) : fallback;
-    if (!cands.length) cands = fallback;
-    const req = trialNeedMore();
-    if (req) {
-      const matched = cands.filter(u => (u[req.key] || '') === req.value);
-      if (matched.length) cands = matched;
-    }
-    return cands;
-  };
-  const take = (section) => {
-    const cands = fitCands(section);
-    if (!cands.length) return false;
-    cands.sort((a, b) => score(b, section) - score(a, section));
-    picks.push(cands[0].name);
-    return true;
-  };
-  let frontCount = picks.filter(n => isFrontTroop(S.by[n] || {})).length;
-  while (picks.length < cap && frontCount < frontTarget && take('front')) frontCount += 1;
-  while (picks.length < cap && take('back')) { /* fill back */ }
-  while (picks.length < cap && take('any')) { /* fallback */ }
-  const nextA = slots.slice();
-  const fresh = picks.filter(n => !fixedNames.includes(n));
+  const list = want === 'auto' ? FORM_ARCHETYPES : FORM_ARCHETYPES.filter(a => a.id === want);
+  let best = null;
+  for (const arch of list) {
+    const picks = build(arch);
+    if (!picks.length) continue;
+    const sc = picks.reduce((sum, n) => sum + kitScoreOf(S.by[n], arch.kit) + unitPower(S.by[n]) * 0.05, 0);
+    if (!best || sc > best.sc) best = { arch, picks, sc };
+  }
+  if (!best) { flash('没有可上阵的武将'); return; }
+  const nextA = new Array(cap).fill(null);
+  const fresh = best.picks.slice();
   for (let i = 0, k = 0; i < cap && k < fresh.length; i++) {
-    if (!nextA[i]) nextA[i] = fresh[k++];
+    nextA[i] = fresh[k++];
   }
   S.a = nextA;
   ensureTeamSlots();
@@ -5750,8 +5849,9 @@ function smartFormation() {
   autoSupport();
   renderTeams(); renderPool();
   const placed = nextA.filter(Boolean);
-  const front = placed.filter(n => isFrontTroop(S.by[n] || {})).length;
-  flash(`智能编队：前排${front}/后排${placed.length - front} · 星力 ${picksStar()}/${starCap()}${placed.length < cap ? '（受星力上限限制）' : ''}`);
+  const front = placed.filter(n => ['步兵', '骑兵'].includes((S.by[n] || {}).troop)).length;
+  const totalStar = placed.reduce((sum, n) => sum + starOf(n), 0);
+  flash(`智能编队·${best.arch.name}：前排 ${front} / 后排 ${placed.length - front} · 星力 ${totalStar}/${starCap()} · ${best.arch.tip}`);
 }
 
 function flash(msg) {
@@ -5774,14 +5874,30 @@ function bagCard(type, k) {
   const n = S.inventory[k] || 0;
   if (type === 'skillBook' || type === 'tacticBook') {
     const cat = itemCat(type, k);
-    const btn = type === 'tacticBook' && tacticBookInfo(k).tier < 6
-      ? `<button class="mini ghost bc-btn" onclick="upgradeTacticBook('${esc(k)}')">2本升阶</button>`
-      : type === 'skillBook' && skillBookInfo(k).tier < 5
-        ? `<button class="mini ghost bc-btn" onclick="upgradeSkillBook('${esc(k)}')">2本升阶</button>` : '';
+    let btn = '';
+    if (type === 'tacticBook' && tacticBookInfo(k).tier < 6) {
+      const inf = tacticBookInfo(k), need = bookFragNeed(inf.tier), frag = tacticFragKey(inf.strat);
+      const can = (S.inventory[frag] || 0) >= need;
+      btn = `<button class="mini ghost bc-btn" ${can ? '' : 'disabled'} onclick="upgradeTacticBook('${esc(k)}')">升阶（${need}碎片）</button>`;
+    } else if (type === 'skillBook' && skillBookInfo(k).tier < 5) {
+      const inf = skillBookInfo(k), need = bookFragNeed(inf.tier), frag = skillFragKey(inf.skill);
+      const can = (S.inventory[frag] || 0) >= need;
+      btn = `<button class="mini ghost bc-btn" ${can ? '' : 'disabled'} onclick="upgradeSkillBook('${esc(k)}')">升阶（${need}碎片）</button>`;
+    }
     return `<div class="bag-card">
       <div class="bc-head">${catChip(cat)}<b title="${esc(meta.name)}">${esc(meta.name)}</b>
         <em>${esc(meta.tier)}</em><span class="bc-n">×${n}</span></div>
       <div class="bc-desc">${esc(meta.desc)}</div>${btn ? `<div class="bc-foot">${btn}</div>` : ''}</div>`;
+  }
+  if (type === 'skillFrag' || type === 'tacticFrag') {
+    const skill = type === 'skillFrag' ? skillFragInfo(k).skill : tacticFragInfo(k).strat;
+    const can = n >= 5;
+    const fn = type === 'skillFrag' ? 'craftSkillBook' : 'craftTacticBook';
+    return `<div class="bag-card">
+      <div class="bc-head"><i class="cat cat-support">碎片</i><b title="${esc(skill)}">${esc(skill)}</b>
+        <em>碎片</em><span class="bc-n">×${n}</span></div>
+      <div class="bc-desc">5 个合成 1 阶${type === 'skillFrag' ? '技能书' : '战法书'}；升阶消耗 10/20/40/80 碎片。</div>
+      <div class="bc-foot"><button class="mini${can ? '' : ' ghost'} bc-btn" ${can ? '' : 'disabled'} onclick="${fn}('${esc(skill)}')">合成（5）</button></div></div>`;
   }
   if (type === 'relic') {
     const r = (S.relics || {})[k] || {};
@@ -5820,6 +5936,8 @@ function renderBag(tab) {
   const keys = Object.keys(S.inventory).filter(k => (S.inventory[k] || 0) > 0);
   const isSkill = k => k.startsWith('技能书·');
   const isTactic = k => k.startsWith('战法书·');
+  const isSkillFrag = k => k.startsWith('技能书碎片·');
+  const isTacticFrag = k => k.startsWith('战法书碎片·');
   const isArtifact = k => !!ARTIFACTS[k];
   const isRelic = k => k.startsWith('秘宝·');
   const isShard = k => k === '神器碎片';
@@ -5837,6 +5955,8 @@ function renderBag(tab) {
   const groups = {
     skillBook: bagKeys.filter(isSkill),
     tacticBook: bagKeys.filter(isTactic),
+    skillFrag: bagKeys.filter(isSkillFrag),
+    tacticFrag: bagKeys.filter(isTacticFrag),
     relic: bagKeys.filter(isRelic),
     artifact: bagKeys.filter(isArtifact),
     shard: bagKeys.filter(isShard),
@@ -5850,8 +5970,9 @@ function renderBag(tab) {
   const total = Object.values(groups).reduce((n, a) => n + a.length, 0);
   if (tabs) {
     const defs = [['all', '全部', total], ['skillBook', '技能书', groups.skillBook.length],
-      ['tacticBook', '战法书', groups.tacticBook.length], ['relic', '秘宝', groups.relic.length],
-      ['artifact', '神器', groups.artifact.length], ['shard', '碎片', groups.shard.length]];
+      ['tacticBook', '战法书', groups.tacticBook.length], ['skillFrag', '技能碎片', groups.skillFrag.length],
+      ['tacticFrag', '战法碎片', groups.tacticFrag.length], ['relic', '秘宝', groups.relic.length],
+      ['artifact', '神器', groups.artifact.length], ['shard', '神器碎片', groups.shard.length]];
     tabs.innerHTML = defs.map(([k, t, n]) =>
       `<button class="${S.bagTab === k ? 'active' : ''}" data-bagtab="${k}">${t}${n ? ` ${n}` : ''}</button>`).join('');
     tabs.querySelectorAll('[data-bagtab]').forEach(b => b.onclick = () => renderBag(b.dataset.bagtab));
@@ -5863,14 +5984,14 @@ function renderBag(tab) {
     box.innerHTML = `<div class="bag-empty">${bagQ ? '没有匹配的物品。' : '暂无特殊物品。<br>技能书、战法书、神器碎片与章节秘宝会在这里显示；常规资源见顶部资源栏。'}</div>`;
     return;
   }
-  const titles = { skillBook: '技能书', tacticBook: '战法书', relic: '章节秘宝', artifact: '神器', shard: '神器碎片' };
+  const titles = { skillBook: '技能书', tacticBook: '战法书', skillFrag: '技能书碎片', tacticFrag: '战法书碎片', relic: '章节秘宝', artifact: '神器', shard: '神器碎片' };
   const section = (title, type, arr) => {
     if (!arr.length) return '';
     return `<div class="bag-sec">${title} · ${arr.length}</div>` + arr.map(k => bagCard(type, k)).join('');
   };
   let html = '';
   if (S.bagTab === 'all') {
-    ['skillBook', 'tacticBook', 'relic', 'artifact', 'shard'].forEach(t => { html += section(titles[t], t, groups[t]); });
+    ['skillBook', 'tacticBook', 'skillFrag', 'tacticFrag', 'relic', 'artifact', 'shard'].forEach(t => { html += section(titles[t], t, groups[t]); });
   } else {
     html = section(titles[S.bagTab], S.bagTab, groups[S.bagTab]);
   }
@@ -6129,7 +6250,7 @@ function bind() {
       try { AudioSys.play('chime'); } catch (e) { /* ignore */ }
     }
   };
-  $('#randomA').onclick = () => randomFill();
+  $('#randomA').onclick = smartFormation;
   if ($('#smartA')) $('#smartA').onclick = smartFormation;
   if ($('#rosterBatch')) $('#rosterBatch').onclick = openBatchDecompose;
   if ($('#closeBatch')) $('#closeBatch').onclick = closeBatchModal;
@@ -7146,6 +7267,13 @@ function handleEvent(ev) {
     case 'deathmatch_end':
       log(`${ev.unit} 死斗结束`, 's');
       break;
+    case 'trait': {
+      // 人物特性：这条规则刚刚生效了，飘字 + 日志，让玩家看得懂
+      const brief = String(ev.text || '').slice(0, 18);
+      if (src) floatText(src, brief, 's');
+      log(`【特性】${ev.unit}：${ev.text}${ev.dst ? `（${ev.dst}）` : ''}`, 's');
+      break;
+    }
     default:
       break;
   }
