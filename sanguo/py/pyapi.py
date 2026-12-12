@@ -499,26 +499,26 @@ CHAPTERS = [
 ]
 
 BASE_LEVELS = [
-    {'id': 1, 'name': '黄巾前哨', 'sub': '第1战', 'desc': '黄巾军的前哨小队，五人都是普通渠帅。',
-     'enemies': ['管亥', '张勋', '桥蕤', '胡轸', '牛辅'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
-    {'id': 2, 'name': '广宗外围', 'sub': '第2战', 'desc': '张梁、张宝开始压阵，法术伤害出现。',
-     'enemies': ['管亥', '张勋', '桥蕤', '张梁', '张宝'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
-    {'id': 3, 'name': '黄巾力士', 'sub': '第3战', 'desc': '有医者续航，先集火后排。',
-     'enemies': ['管亥', '张勋', '张梁', '张宝', '华佗'], 'config': {'level': 2, 'bt': 0, 'aw': 0, 'equip': 0}},
-    {'id': 4, 'name': '渠帅张燕', 'sub': '第4战', 'desc': '张燕会切后排，注意保护输出。',
-     'enemies': ['张燕', '管亥', '张梁', '张宝', '华佗'], 'config': {'level': 5, 'bt': 0, 'aw': 0, 'equip': 0}},
-    {'id': 5, 'name': '汉室援军', 'sub': '第5战', 'desc': '卢植续航、朱儁强攻，正面硬仗。',
-     'enemies': ['朱儁', '卢植', '张宝', '张梁', '华佗'], 'config': {'level': 8, 'bt': 0, 'aw': 0, 'equip': 0}},
-    {'id': 6, 'name': '黄巾妖术', 'sub': '第6战', 'desc': '张角雷印与召唤，AOE 压力开始上升。',
-     'enemies': ['张角', '张宝', '张梁', '张燕', '华佗'], 'config': {'level': 10, 'bt': 0, 'aw': 0, 'equip': 0}},
-    {'id': 7, 'name': '广宗城下', 'sub': '第7战', 'desc': '双术士阵容，召唤物会拖长战斗。',
-     'enemies': ['张角', '于吉', '张宝', '张梁', '张燕'], 'config': {'level': 12, 'bt': 1, 'aw': 0, 'equip': 0}},
-    {'id': 8, 'name': '太平道场', 'sub': '第8战', 'desc': '左慈的控制与幻术，考验效果抵抗。',
-     'enemies': ['张角', '于吉', '左慈', '张宝', '张梁'], 'config': {'level': 15, 'bt': 1, 'aw': 1, 'equip': 0}},
-    {'id': 9, 'name': '黄巾亲卫', 'sub': '第9战', 'desc': '张角、于吉、左慈同时在场，控制链很密。',
-     'enemies': ['张角', '于吉', '左慈', '张燕', '华佗'], 'config': {'level': 18, 'bt': 2, 'aw': 1, 'equip': 0}},
-    {'id': 10, 'name': '广宗决战', 'sub': '第10战', 'desc': '第一卷第一章最终战，推荐 Lv20 / 突2 / 觉2。',
-     'enemies': ['张角', '于吉', '左慈', '张宝', '张梁'], 'config': {'level': 20, 'bt': 2, 'aw': 2, 'equip': 0}},
+    {'id': 1, 'name': '黄巾前哨', 'sub': '第1战', 'desc': '黄巾军的前哨小队，三名普通渠帅。',
+     'enemies': ['张勋', '桥蕤', '胡轸'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 2, 'name': '广宗外围', 'sub': '第2战', 'desc': '黄巾外围哨卡，仍是普通渠帅。',
+     'enemies': ['张勋', '桥蕤', '牛辅'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 3, 'name': '黄巾力士', 'sub': '第3战', 'desc': '张梁压阵，开始出现法术伤害。',
+     'enemies': ['张勋', '桥蕤', '张梁'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 4, 'name': '渠帅管亥', 'sub': '第4战', 'desc': '管亥领兵，正面硬拼。',
+     'enemies': ['管亥', '张勋', '张梁'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 5, 'name': '汉室援军', 'sub': '第5战', 'desc': '黄巾与官军混编，注意集火。',
+     'enemies': ['管亥', '张勋', '张梁'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 6, 'name': '黄巾妖术', 'sub': '第6战', 'desc': '张宝入场，毒雾开始出现。',
+     'enemies': ['管亥', '张梁', '张宝'], 'config': {'level': 1, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 7, 'name': '广宗城下', 'sub': '第7战', 'desc': '张燕突阵，考验后排保护。',
+     'enemies': ['张燕', '张梁', '张宝'], 'config': {'level': 2, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 8, 'name': '太平道场', 'sub': '第8战', 'desc': '管亥、张燕合流，黄巾主力。',
+     'enemies': ['管亥', '张燕', '张梁'], 'config': {'level': 2, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 9, 'name': '黄巾亲卫', 'sub': '第9战', 'desc': '张角现身，雷印开始压场。',
+     'enemies': ['张角', '张宝', '张梁'], 'config': {'level': 2, 'bt': 0, 'aw': 0, 'equip': 0}},
+    {'id': 10, 'name': '广宗决战', 'sub': '第10战', 'desc': '第一卷第一章最终战，张角、于吉、张宝、张梁。',
+     'enemies': ['张角', '于吉', '张宝', '张梁'], 'config': {'level': 2, 'bt': 0, 'aw': 0, 'equip': 0}},
 ]
 
 BY_FACTION = {f: [r['姓名'] for r in RECORDS if r['阵营'] == f] for f in ('魏', '蜀', '吴', '群雄')}
@@ -545,7 +545,7 @@ def _rewards(gid):
     book_skill = random.choice(book_pool) if book_pool else '铁壁'
     drops = [{'item': '魂石', 'chance': 0.35, 'amount': 1},
              {'item': '神器碎片', 'chance': 0.10, 'amount': 1},
-             {'item': f'技能书·{book_tier}阶·{book_skill}', 'chance': 0.16, 'amount': 1}]
+             {'item': f'技能书碎片·{book_skill}', 'chance': 0.16, 'amount': 1}]
     if gid >= 200:
         drops.append({'item': '图纸', 'chance': 0.18, 'amount': 1})
     if gid >= 300:
@@ -660,7 +660,14 @@ def _fixed_team(ch_idx, local, ch):
     faction, boss = ch[3], ch[4]
     rng = random.Random(20261120 + ch_idx * 97 + local * 13)
     pool = list(BY_FACTION.get(faction, []))
-    if local == 10:
+    if ch_idx <= 9:
+        if local == 10:
+            pool = [n for n in pool if REC[n]['稀有度'] in ('精良', '传奇')] or pool
+        elif local == 5:
+            pool = [n for n in pool if REC[n]['稀有度'] in ('普通', '精良')] or pool
+        else:
+            pool = [n for n in pool if REC[n]['稀有度'] == '普通'] or pool
+    elif local == 10:
         pool = [n for n in pool if REC[n]['稀有度'] in ('绝世', '传奇')] or pool
     elif local == 5:
         pool = [n for n in pool if REC[n]['稀有度'] in ('传奇', '精良')] or pool
@@ -690,12 +697,17 @@ def _fixed_team(ch_idx, local, ch):
 
 
 def _config_for(gid):
-    # 第 1 章前 10 关手工配置到 Lv20/突2/觉2，之后从同一档位平滑爬升
-    lvl = min(100, 20 + (gid - 10) // 8)
-    return {'level': lvl,
-            'bt': min(5, 2 + max(0, lvl - 20) // 16),
-            'aw': min(6, 2 + max(0, lvl - 20) // 13),
-            'equip': 1 if gid >= 400 else 0}
+    # 前期跟着玩家等级走：11-30 关 Lv5-9，之后平滑爬升
+    if gid <= 30:
+        pl = 1 + (gid - 1) // 5
+        lvl = max(1, pl - 1)
+        bt = 0
+        aw = 0
+    else:
+        lvl = min(100, 10 + (gid - 30) // 6)
+        bt = min(5, 3 + max(0, lvl - 10) // 10)
+        aw = min(6, 1 + max(0, lvl - 10) // 12)
+    return {'level': lvl, 'bt': bt, 'aw': aw, 'equip': 1 if gid >= 400 else 0}
 
 
 LEVELS = []

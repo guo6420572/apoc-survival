@@ -1,4 +1,4 @@
-/* 静态版请求桥：确定性内容走静态 JSON，战斗与每日内容走浏览器内 Python */
+/* 静态版请求桥：确定性内容走静态 JSON，战斗走浏览器内 JS 引擎 */
 (function () {
   var STATIC = {
     '/api/units': 'data/units.json',
@@ -29,7 +29,7 @@
     return d.getFullYear() + '-' + m + '-' + day;
   }
 
-  /* ---------- Python worker ---------- */
+  /* ---------- JS 战斗引擎 worker ---------- */
   var worker = null, seq = 0, pending = {}, bootError = null;
   function startWorker() {
     if (worker) return worker;
@@ -122,7 +122,7 @@
       }
 
       /* 其余（战斗相关）交给浏览器内 Python */
-      showLoad('首次开战需要加载战斗引擎…');
+      showLoad('正在加载战斗引擎…');
       var q = {};
       u.searchParams.forEach(function (v, k) { q[k] = [v]; });
       return callPy(key, q, body).then(function (r) { showLoad(''); return r; },

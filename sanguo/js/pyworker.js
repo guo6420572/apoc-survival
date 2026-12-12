@@ -1,70 +1,60 @@
-/* 浏览器内 Python 引擎（Pyodide）：承载战斗结算与每日内容 */
-var pyodide = null;
+/* 战斗引擎 Worker（Pyodide 版）：直接跑正式版 Python 引擎，277 条人物特性原样生效
+   与旧 worker 接口一致：收到 {id, path, query, body}，回 {id, status, json}，加载期发 {type:'progress'} */
+var SITE = new URL('../', self.location.href).href;
+var FILES = [
+  'py/pyapi.py', 'py/data.json', 'py/bio.json',
+  'py/engine/__init__.py', 'py/engine/core.py', 'py/engine/api.py',
+  'py/engine/traits.py',
+  'py/engine/traits_data1.py', 'py/engine/traits_data2.py',
+  'py/engine/traits_data3.py', 'py/engine/traits_data4.py'
+];
 var ready = null;
-var BASE = new URL('../', self.location.href).href;
 
-function progress(text) {
-  self.postMessage({ type: 'progress', text: text });
+function progress(t) { self.postMessage({ type: 'progress', text: t }); }
+
+function boot() {
+  importScripts(new URL('pyodide/pyodide.js', SITE).href);
+  progress('正在加载战斗引擎…');
+  return loadPyodide({ indexURL: new URL('pyodide/', SITE).href }).then(function (py) {
+    progress('正在装载战斗数据…');
+    py.FS.mkdirTree('/py/engine');
+    var chain = Promise.resolve();
+    FILES.forEach(function (f) {
+      chain = chain.then(function () {
+        return fetch(new URL(f, SITE).href).then(function (r) {
+          if (!r.ok) throw new Error('缺少文件 ' + f + '（' + r.status + '）');
+          return r.arrayBuffer();
+        }).then(function (buf) {
+          py.FS.writeFile('/' + f, new Uint8Array(buf));
+        });
+      });
+    });
+    return chain.then(function () {
+      py.runPython("import sys\nif '/py' not in sys.path: sys.path.insert(0, '/py')\nimport pyapi\n_handle_json = pyapi.handle_json\n");
+      progress('');
+      return py;
+    });
+  });
 }
 
-async function boot() {
-  progress('正在加载 Python 引擎（首次约 10–20 秒）…');
-  var CDN = [
-    'https://cdn.npmmirror.com/packages/pyodide/0.28.0/files/',
-    'https://unpkg.com/pyodide@0.28.0/',
-    'https://cdn.jsdelivr.net/pyodide/v0.28.0/full/'
-  ];
-  var lastErr = null;
-  for (var c = 0; c < CDN.length && !pyodide; c++) {
+self.onmessage = function (e) {
+  var d = e.data || {};
+  if (!ready) ready = boot();
+  ready.then(function (py) {
+    var res;
     try {
-      importScripts(CDN[c] + 'pyodide.js');
-      pyodide = await loadPyodide({ indexURL: CDN[c] });
+      var fn = py.globals.get('_handle_json');
+      res = fn(d.path || '', JSON.stringify(d.query || {}),
+               JSON.stringify(d.body === undefined ? null : d.body));
     } catch (err) {
-      lastErr = err;
-      pyodide = null;
+      self.postMessage({ id: d.id, error: '引擎执行失败：' + ((err && err.message) || err) });
+      return;
     }
-  }
-  if (!pyodide) throw lastErr || new Error('Python 引擎加载失败');
-  progress('正在下载战斗数据…');
-  var files = [
-    'py/engine/__init__.py', 'py/engine/core.py', 'py/engine/api.py',
-    'py/pyapi.py', 'py/data.json', 'py/bio.json'
-  ];
-  for (var i = 0; i < files.length; i++) {
-    var f = files[i];
-    var r = await fetch(BASE + f + '?v=20261202ui6');
-    if (!r.ok) throw new Error('加载失败 ' + f + ' (' + r.status + ')');
-    var buf = new Uint8Array(await r.arrayBuffer());
-    var dst = '/home/pyodide/' + f;
-    pyodide.FS.mkdirTree(dst.slice(0, dst.lastIndexOf('/')));
-    pyodide.FS.writeFile(dst, buf);
-  }
-  progress('正在初始化战斗引擎…');
-  pyodide.runPython([
-    'import sys, os, time',
-    "sys.path.insert(0, '/home/pyodide/py')",
-    "os.environ['TZ'] = 'CST-8'",
-    'try:',
-    '    time.tzset()',
-    'except Exception:',
-    '    pass',
-    'import pyapi',
-    'from pyapi import handle_json'
-  ].join('\n'));
-  progress('');
-}
-
-self.onmessage = async function (e) {
-  var d = e.data;
-  var id = d.id;
-  try {
-    if (!ready) ready = boot();
-    await ready;
-    var fn = pyodide.globals.get('handle_json');
-    var out = fn(d.path, JSON.stringify(d.query || {}), JSON.stringify(d.body || {}));
-    var res = JSON.parse(out);
-    self.postMessage({ id: id, status: res.status, json: res.json });
-  } catch (err) {
-    self.postMessage({ id: id, error: String((err && err.message) || err) });
-  }
+    var parsed;
+    try { parsed = JSON.parse(res); } catch (err2) { parsed = { status: 500, json: { error: '引擎返回异常' } }; }
+    self.postMessage({ id: d.id, status: parsed.status, json: parsed.json });
+  }, function (err) {
+    ready = null;
+    self.postMessage({ id: d.id, error: '引擎加载失败：' + ((err && err.message) || err) });
+  });
 };

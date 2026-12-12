@@ -40,7 +40,7 @@ const MANUAL_STEPS = [
   { title: '征战', text: '选择关卡后进入编队。每章第 1/5/10 关为固定阵容，第 10 关必有 BOSS。' },
   { title: '编队', text: '常规上阵 5 人，前排先承伤，后排输出；队伍星力上限初始 10。' },
   { title: '战斗', text: '战斗自动进行，可切手动、暂停、加速或跳过。' },
-  { title: '养成与装备', text: '突破 5 段解锁技能栏，觉醒 6 星解锁战法栏；技能书来自战斗，战法书来自分解武将。' },
+  { title: '养成与装备', text: '突破 5 段解锁技能栏，觉醒 6 星解锁战法栏；技能书/战法书由碎片合成：战斗、分解、奇遇给碎片，5 个合 1 本，升阶消耗翻倍。' },
   { title: '任务与奇遇', text: '「任务」领主线/日常奖励；「游历」每日 10 次、每次 10 体力触发奇遇。' },
   { title: '羁绊与助阵', text: '主力满员后可上助阵；助阵不参战，只计入羁绊。' },
   { title: '试炼与世界首领', text: '「试炼」每日/每周轮换；「世界首领」每日按伤害领档位奖励。' },
@@ -49,8 +49,9 @@ const MANUAL_STEPS = [
   { title: '秘境与无尽', text: '「秘境」十层分支地图；「无尽」每波三选一强化。' },
 ];
 const TUTORIAL_STEPS = [
-  { title: '主城', text: '上方是资源与体力，下方是「征战」。先点征战开始主线。' },
-  { title: '征战', text: '选关后进入编队，常规上阵 5 人；前排先承伤，后排输出。' },
+  { title: '主城', text: '开局只有张梁一人。先点「招募」，用开局的 100 招贤令十连补阵容。' },
+  { title: '招募', text: '十连必出精良以上。招到的武将到「武将」页编入队伍。' },
+  { title: '征战', text: '队伍编到 3–5 人再点「征战」；前排先承伤，后排输出。' },
   { title: '战斗', text: '战斗自动进行，可加速或跳过；打完继续下一关。' },
 ];
 function scaleReward(rw, mult) {
@@ -103,12 +104,12 @@ const ENCOUNTERS = [
     { label: '索要酬劳', text: '你收下厚礼，商队敢怒不敢言。', effect: { '铜钱': 10000 } } ] },
   { title: '河边钓叟', text: '河边有位老翁垂钓，鱼篓里却空空如也。', choices: [
     { label: '陪他坐一会', text: '老翁从怀里摸出几块碎片。', effect: { '神器碎片': 3 } },
-    { label: '请教武艺', text: '老翁随手一竿，点破你的招式。', effect: { 'randomSkillBook': 1 } } ] },
+    { label: '请教武艺', text: '老翁随手一竿，点破你的招式。', effect: { 'randomSkillFragment': 2 } } ] },
   { title: '古碑残卷', text: '荒野中立着一块残碑，碑文被青苔遮去大半。', choices: [
-    { label: '拓印碑文', text: '你抄下几段古人用兵之法。', effect: { 'randomSkillBook': 1 } },
+    { label: '拓印碑文', text: '你抄下几段古人用兵之法。', effect: { 'randomSkillFragment': 2 } },
     { label: '刮取金粉', text: '碑上金粉已朽，只换得些铜钱。', effect: { '铜钱': 5000 } } ] },
   { title: '黑市商人', text: '一名蒙面商人掀开斗篷，露出一卷古旧的兵书。', choices: [
-    { label: '买下兵书（10000 铜钱）', text: '商人留下兵书，消失在人群中。', effect: { '铜钱': -10000, 'randomTactic': 1 } },
+    { label: '买下兵书（10000 铜钱）', text: '商人留下兵书，消失在人群中。', effect: { '铜钱': -10000, 'randomTacticFragment': 2 } },
     { label: '离开', text: '你摇了摇头。', effect: {} } ] },
   { title: '旧战场', text: '枯草间散落着残破的甲片，远处还有未熄的余烟。', choices: [
     { label: '拾取残骸', text: '你找到几块奇异的金属碎片。', effect: { '神器碎片': 4 } },
@@ -129,7 +130,7 @@ const ENCOUNTERS = [
     { label: '劝他少饮', text: '他大笑三声，把酒留给你，独自策马而去。', effect: { '兵书': 20, '铜钱': 2000 } } ] },
   { title: '铜雀春深', text: '高台之上传来丝竹，几名歌姬被锁在偏院，说是在等一位不会再来的主人。', choices: [
     { label: '放她们归乡', text: '她们把随身的金钗塞给你，转身跑进夜色。', effect: { '铜钱': 4000, '金符': 1 } },
-    { label: '打听旧事', text: '一名老乐师告诉你许多许都旧事，也交出一卷残谱。', effect: { 'randomSkillBook': 1 } },
+    { label: '打听旧事', text: '一名老乐师告诉你许多许都旧事，也交出一卷残谱。', effect: { 'randomSkillFragment': 2 } },
     { label: '原路退出', text: '你没有惊动任何人。', effect: {} } ] },
   { title: '木牛流马', text: '山坳里，一名工匠正对着一具木制牛马发愁。榫卯差了一线，怎么都走不起来。', choices: [
     { label: '资助图纸', text: '工匠修好机关，把备用图样赠你。', effect: { '图纸': 4, '玄铁': 4 } },
@@ -142,7 +143,7 @@ const ENCOUNTERS = [
     { label: '重新斟满', text: '你独自饮尽三碗。风吹花落，像有人在应。', effect: { '招贤令': 2, '将魂': 20 } },
     { label: '折一枝桃枝', text: '你把花枝插在营门前，士卒看了许久。', effect: { '兵书': 15, '铜钱': 2000 } } ] },
   { title: '左慈幻术', text: '一名跛足道人拦住你，袖中忽然飞出一尾活鱼，落在干裂的地上。', choices: [
-    { label: '请他入营', text: '道人教你一套吐纳之法，便化作青烟不见了。', effect: { 'randomTactic': 1 } },
+    { label: '请他入营', text: '道人教你一套吐纳之法，便化作青烟不见了。', effect: { 'randomTacticFragment': 2 } },
     { label: '拔剑破幻', text: '剑锋穿影而过，地上只剩一片湿痕，剑锋却开了刃。', effect: { '玄铁': 5 }, risk: { chance: 0.35, text: '幻境反噬，你头痛欲裂，醒来时已过了一日。', effect: { 'stamina': -15 } } } ] },
   { title: '许都粮价', text: '粮商把米价压得很低，仓里却堆满新谷。城外流民越来越多。', choices: [
     { label: '按市价收粮', text: '你低价收了粮，粮商笑得很勉强。', effect: { '铜钱': 3000, '兵书': 10 } },
@@ -315,7 +316,7 @@ function makeRelicDrop(ch) {
   return key;
 }
 function randomSkillName() {
-  const names = typeof SKILL_DESC !== 'undefined' ? Object.keys(SKILL_DESC) : [];
+  const names = typeof SKILL_DESC !== 'undefined' ? [...SKILL_DESC.keys()] : [];
   return names.length ? names[Math.floor(Math.random() * names.length)] : '';
 }
 function randomTacticName() {
@@ -328,11 +329,11 @@ function chapterBundle(ch) {
   if (ch % 10 === 0) { r.玄铁 = 40 + ch; r.图纸 = 15 + Math.floor(ch / 4); }
   if (Math.random() < 0.20) {
     const sk = randomSkillName();
-    if (sk) r[`技能书·${Math.min(5, 1 + Math.floor(ch / 15))}阶·${sk}`] = 1;
+    if (sk) r[`技能书碎片·${sk}`] = 2;
   }
   if (Math.random() < 0.15) {
     const st = randomTacticName();
-    if (st) r[`战法书·${Math.min(6, 1 + Math.floor(ch / 10))}阶·${st}`] = 1;
+    if (st) r[`战法书碎片·${st}`] = 2;
   }
   return r;
 }
@@ -346,7 +347,7 @@ function makeChapterQuest(ch) {
   const reward = { 铜钱: 2500 + ch * 160, 兵书: 20 + ch * 3 };
   if (ch % 5 === 0) {
     const st = randomTacticName();
-    if (st) reward[`战法书·${Math.min(6, 1 + Math.floor(ch / 12))}阶·${st}`] = 1;
+    if (st) reward[`战法书碎片·${st}`] = 2;
   }
   reward.招贤令 = 1 + Math.floor(ch / 20);
   return { id: `chq_${ch}`, ch, reqs, reward, claimed: false, created: Date.now() };
@@ -548,7 +549,7 @@ function taskBump(key, n = 1) {
 }
 function grantItems(obj) {
   for (const [k, v] of Object.entries(obj || {})) {
-    if (k === 'randomSkillBook' || k === 'randomTactic') continue;
+    if (k === 'randomSkillBook' || k === 'randomTactic' || k === 'randomSkillFragment' || k === 'randomTacticFragment') continue;
     if (k === 'stamina') { S.stamina.value = Math.min(staminaCap(), Math.max(0, (S.stamina.value || 0) + v)); saveStamina(); renderStamina(); continue; }
     if (typeof ARTIFACTS !== 'undefined' && ARTIFACTS[k] && (S.inventory[k] || 0) > 0) {
       S.inventory['神器碎片'] = (S.inventory['神器碎片'] || 0) + 10;
@@ -556,20 +557,21 @@ function grantItems(obj) {
     }
     S.inventory[k] = Math.max(0, (S.inventory[k] || 0) + v);
   }
-  if (obj && obj.randomSkillBook) {
-    const names = Object.keys(SKILL_DESC);
+  if (obj && (obj.randomSkillBook || obj.randomSkillFragment)) {
+    const names = [...SKILL_DESC.keys()];
     if (names.length) {
       const skill = names[Math.floor(Math.random() * names.length)];
-      const key = `技能书·1阶·${skill}`;
-      S.inventory[key] = (S.inventory[key] || 0) + 1;
+      const key = `技能书碎片·${skill}`;
+      S.inventory[key] = (S.inventory[key] || 0) + (obj.randomSkillFragment || 2);
     }
   }
-  if (obj && obj.randomTactic) {
+  if (obj && (obj.randomTactic || obj.randomTacticFragment)) {
     const names = Object.keys(STRATAGEMS);
     const strat = names[Math.floor(Math.random() * names.length)];
-    const key = `战法书·1阶·${strat}`;
-    S.inventory[key] = (S.inventory[key] || 0) + 1;
+    const key = `战法书碎片·${strat}`;
+    S.inventory[key] = (S.inventory[key] || 0) + (obj.randomTacticFragment || 2);
   }
+  if (typeof autoCraftFragments === 'function') autoCraftFragments();
   saveInventory(); renderWallet();
 }
 function chapterStory(lv) {
@@ -993,8 +995,8 @@ function encEffectText(e) {
   const out = [];
   for (const [k, v] of Object.entries(e || {})) {
     if (!v) continue;
-    if (k === 'randomSkillBook') out.push('随机技能书 ×1');
-    else if (k === 'randomTactic') out.push('随机战法书 ×1');
+    if (k === 'randomSkillBook' || k === 'randomSkillFragment') out.push(`随机技能书碎片 ×${v || 2}`);
+    else if (k === 'randomTactic' || k === 'randomTacticFragment') out.push(`随机战法书碎片 ×${v || 2}`);
     else if (k === 'stamina') out.push(`体力 ${v > 0 ? '+' : ''}${v}`);
     else out.push(`${k} ${v > 0 ? '+' : ''}${v}`);
   }
@@ -1041,7 +1043,7 @@ function autoResolveEncounter() {
   if (Math.random() >= 0.15) return null;
   const enc = ENCOUNTERS[Math.floor(Math.random() * ENCOUNTERS.length)];
   const value = c => Object.entries(c.effect || {}).reduce((s, [k, v]) => {
-    if (k === 'randomSkillBook' || k === 'randomTactic') return s + 1;
+    if (k === 'randomSkillBook' || k === 'randomTactic' || k === 'randomSkillFragment' || k === 'randomTacticFragment') return s + (v || 2) * 0.6;
     if (k === 'stamina') return s + v * 20;
     return s + v;
   }, 0);
