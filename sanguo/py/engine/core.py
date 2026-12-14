@@ -2609,7 +2609,8 @@ class Battle:
                     t = next((x for x in targets if x.alive), None)
                     if t is None:
                         break
-                    self.ev('combo', unit=u.name, side=u.side, dst=t.name, dst_side=t.side)
+                    self.ev('double', unit=u.name, side=u.side, dst=t.name, dst_side=t.side,
+                            name='连击', desc='普攻追加一段')
                     self.deal_damage(u, t, sk, cond_mult(t), is_basic=True, chain=False)
             if eff['true_pct']:
                 for t in targets:
