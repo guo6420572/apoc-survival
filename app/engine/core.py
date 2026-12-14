@@ -30,6 +30,7 @@ LEVEL = 1
 BT = 0
 AW = 0
 EQUIP = 0
+MUL = 1.0        # 关隘威压：敌方整体属性倍率（等级/突破/觉醒封顶后仍有成长空间）
 HP_BASE = 900
 HP_PER_TONG = 15
 MAX_ROUNDS = 25
@@ -453,7 +454,7 @@ class Unit:
         self.troop = rec['兵种']
         self.level = level
         self.stats = {}
-        mult = (1 + 0.08 * BT) * (1 + 0.05 * AW) * (1 + 0.15 * EQUIP)
+        mult = (1 + 0.08 * BT) * (1 + 0.05 * AW) * (1 + 0.15 * EQUIP) * MUL
         for k in SIX:
             base = rec.get(k, 0) or 0
             growth = rec.get(k + '成长', 0) or 0
@@ -469,7 +470,10 @@ class Unit:
         self.flags = {}
         self.team_flags = defaultdict(list)
         self.buffs = []
-        self.status = defaultdict(int)
+        self.status = StatusMap(self)
+        self.ctl_log = []            # 近期被控制命中的回合，用于控制递减
+        self.ctl_immune_round = 0    # 免控到的回合
+        self.acts_round = 0          # 本回合已行动次数（行动槽）
         self.dots = {}
         self.shield = 0.0
         self.chain = None            # 庞统 连环：{'turns': n, 'no_decay': bool}
@@ -1989,20 +1993,63 @@ class Unit:
         for b in self.buffs:
             b['turns'] -= 1
         for k in list(self.status.keys()):
-            if k in ('沉默', '虚弱', '恐惧', '魅惑', '混乱', '嘲讽', '破甲', '禁疗', '缴械'):
+            if k in ('沉默', '虚弱', '魅惑', '混乱', '嘲讽', '破甲', '禁疗', '缴械'):
                 self.status[k] -= 1
                 if self.status[k] <= 0:
                     del self.status[k]
 
 
+# 控制类状态：统一走"递减 + 免控"判定，避免同一个人被反复控住站着不动
+CONTROL_KEYS = ('眩晕', '恐惧', '沉默', '魅惑', '混乱', '嘲讽', '缴械')
+
+
+class StatusMap(dict):
+    """状态表。控制类状态在写入时做控制预算判定。
+
+    规则（同一目标、任意控制来源共用一套账）：
+      4 回合内第 1 次命中：原时长；
+      第 2 次：时长 -1 回合（不足 1 回合就直接抵抗掉）；
+      第 3 次起：直接免疫，并给 2 回合免控。
+    """
+
+    __slots__ = ('owner',)
+
+    def __init__(self, owner=None):
+        dict.__init__(self)
+        self.owner = owner
+
+    def __missing__(self, key):
+        return 0
+
+    def __setitem__(self, key, value):
+        if key in CONTROL_KEYS and value:
+            cur = dict.get(self, key, 0)
+            if value > cur:
+                own = self.owner
+                b = getattr(own, 'battle', None) if own is not None else None
+                if b is not None:
+                    value = b.scale_control(own, key, value)
+                    if not value:
+                        return
+        dict.__setitem__(self, key, value)
+
+
+
 # ---------------------------------------------------------------- 战斗
+def _soft_sum(b):
+    """伤害增益求和的软上限：前 120% 全额，超出部分按 35% 计入，硬顶 260%"""
+    if b <= 1.2:
+        return b
+    return min(2.6, 1.2 + (b - 1.2) * 0.35)
+
+
 class Battle:
     def __init__(self, units, seed=None):
         self.rng = random.Random(seed)
         self.units = units
         for u in units:
             u.battle = self
-            u.next_time = 1000.0 / u.speed()
+            u.next_time = 1000.0 / self._ats(u)
             u.battle_round = 1
         self.round = 1
         self.acted = set()
@@ -2019,7 +2066,35 @@ class Battle:
         self.any_death = False
         self._start()
         for u in units:
-            u.next_time = 1000.0 / u.speed()
+            u.next_time = 1000.0 / self._ats(u)
+
+    def _ats(self, u):
+        """出手节奏用的有效速度：把速度差压到窄带，避免 3~5 倍速差带来单回合多次出手。"""
+        s = max(30.0, u.speed())
+        return 100.0 * (s / 100.0) ** 0.7
+
+    def scale_control(self, t, kind, dur):
+        """控制预算：4 回合内第 2 次 -1 回合，第 3 次起免疫并给 2 回合免控。"""
+        if getattr(t, 'ctl_immune_round', 0) >= self.round:
+            if EMIT_DETAIL_EVENTS:
+                self.ev('immune_control', unit=t.name, side=t.side)
+            return 0
+        t.ctl_log = [r for r in getattr(t, 'ctl_log', []) if r > self.round - 4]
+        n = len(t.ctl_log)
+        if n >= 2:
+            t.ctl_immune_round = self.round + 2
+            if EMIT_DETAIL_EVENTS:
+                self.ev('immune_control', unit=t.name, side=t.side)
+            return 0
+        if n == 1:
+            dur -= 1
+            if dur <= 0:
+                if EMIT_DETAIL_EVENTS:
+                    self.ev('resist_control', unit=t.name, side=t.side, status=kind)
+                t.ctl_log.append(self.round)
+                return 0
+        t.ctl_log.append(self.round)
+        return dur
 
     def ev(self, kind, **kw):
         # 事件里的伤害/治疗/兵力一律取整，避免战斗日志出现长小数
@@ -2073,7 +2148,7 @@ class Battle:
             if u.team_survive:
                 for a in [x for x in self.units if x.side == u.side]:
                     a.survive_lethal = max(a.survive_lethal, 0.01)
-            u.next_time = 1000.0 / u.speed()
+            u.next_time = 1000.0 / self._ats(u)
         # 主将引用 + 初始怒气 + 双雄
         for side in (0, 1):
             team = [x for x in self.units if x.side == side and x.alive]
@@ -2228,11 +2303,9 @@ class Battle:
     def prepare_turn(self, u):
         u.battle_round = self.round
         if u.status.get('眩晕', 0) > 0:
-            u.status['眩晕'] -= 1
             self.ev('skip', unit=u.name, side=u.side, reason='眩晕')
             return False
         if u.status.get('恐惧', 0) > 0:
-            u.status['恐惧'] -= 1
             self.ev('skip', unit=u.name, side=u.side, reason='恐惧')
             return False
         u.tick()
@@ -2290,18 +2363,22 @@ class Battle:
             u.forced_crit -= 1
 
     def finish_turn(self, u):
-        u.next_time += 1000.0 / u.speed()
+        u.next_time += 1000.0 / self._ats(u)
+        u.acts_round = getattr(u, 'acts_round', 0) + 1
         self.acted.add(u)
         if u.alive and u.extra_action_chance and u.extra_action_used_round != self.round:
             if self.rng.random() < u.extra_action_chance:
                 u.extra_action = True
                 u.extra_action_used_round = self.round
-        if u.extra_action and u.alive:
+        if u.extra_action and u.alive and getattr(u, 'acts_round', 0) < 3:
             u.extra_action = False
             if self.prepare_turn(u):
                 self.take_turn(u)
-                u.next_time += 1000.0 / u.speed()
+                u.next_time += 1000.0 / self._ats(u)
+                u.acts_round += 1
                 self.acted.add(u)
+        else:
+            u.extra_action = False
         if self.check_end():
             return
         alive = [x for x in self.units if x.alive]
@@ -2402,10 +2479,16 @@ class Battle:
             self.finish_turn(u)
             return {'done': self.done, 'winner': self.winner, 'round': self.round,
                     'events': self.events[start:], 'prompt': None, 'units': self.state_units()}
-        alive = [u for u in self.units if u.alive]
-        if not alive:
+        alive_all = [u for u in self.units if u.alive]
+        if not alive_all:
             self.judge()
             return {'done': True, 'winner': self.winner, 'round': self.round,
+                    'events': self.events[start:], 'prompt': None, 'units': self.state_units()}
+        alive = [u for u in alive_all if getattr(u, 'acts_round', 0) < 2]
+        if not alive:
+            # 全员已用完行动槽：正常收尾（理论上不会走到，兜底防死循环）
+            self.end_round()
+            return {'done': self.done, 'winner': self.winner, 'round': self.round,
                     'events': self.events[start:], 'prompt': None, 'units': self.state_units()}
         u = min(alive, key=lambda x: (x.next_time, self.rng.random()))
         if not self.prepare_turn(u):
@@ -3076,81 +3159,82 @@ class Battle:
         # 系数用一级基础属性：避免属性成长带来伤害平方级膨胀、TTK 随等级崩塌
         m = mult * (1 + src.stats0.get(main, 0) * 0.0065 + src.stats0.get(sub, 0) * 0.0026)
         raw = atk * m
+        _b = 0.0
         _tc = TROOP_COUNTER.get(src.troop)
         if _tc == dst.troop:
-            raw *= 1.12
+            _b += (0.1200)
         elif TROOP_COUNTER.get(dst.troop) == src.troop:
-            raw *= 0.92
+            _b += (-0.0800)
         if '策略' in (sk.get('desc') or ''):
             strat_aura = src.team_bonus('strategy')
-            raw *= 1 + src.perm['strategy_dmg'] + src.buff_sum('strategy') + strat_aura
+            _b += (src.perm['strategy_dmg'] + src.buff_sum('strategy') + strat_aura)
         # 天赋增伤
         if src.flags.get('斩弱') and dst.hp / max(1, dst.max_hp) < 0.5:
-            raw *= 1 + src.flags['斩弱'][0] / 100.0
+            _b += (src.flags['斩弱'][0] / 100.0)
         if src.flags.get('先声夺人') and self.round == 1:
-            raw *= 1 + src.flags['先声夺人'][0] / 100.0
+            _b += (src.flags['先声夺人'][0] / 100.0)
         if src.flags.get('乘隙'):
             debuffs = len(dst.dots) + sum(1 for k in ('虚弱',) if dst.status.get(k))
-            raw *= 1 + src.flags['乘隙'][0] / 100.0 * debuffs
+            _b += (src.flags['乘隙'][0] / 100.0 * debuffs)
         if src.flags.get('破虚') and dst.is_debuffed():
-            raw *= 1 + src.flags['破虚'][0] / 100.0
+            _b += (src.flags['破虚'][0] / 100.0)
         if getattr(src, 'chengsheng_turn', 0):
-            raw *= 1 + (src.flags.get('乘胜追击') or [0])[0] / 100.0
+            _b += ((src.flags.get('乘胜追击') or [0])[0] / 100.0)
         if src.kill_damage and getattr(src, 'chengsheng_turn', 0):
-            raw *= 1 + src.kill_damage[0] / 100.0
+            _b += (src.kill_damage[0] / 100.0)
         if src.late_atk and self.round > src.late_atk[0]:
-            raw *= 1 + src.late_atk[1]
+            _b += (src.late_atk[1])
         if src.low_hp and src.hp / max(1, src.max_hp) < src.low_hp[0] / 100.0:
             if src.low_hp[1] == '攻击' or src.low_hp[1] == '全属性':
-                raw *= 1 + src.low_hp[2] / 100.0
+                _b += (src.low_hp[2] / 100.0)
         if src.high_hp and src.hp / max(1, src.max_hp) > src.high_hp[0] / 100.0:
-            raw *= 1 + src.high_hp[1] / 100.0
+            _b += (src.high_hp[1] / 100.0)
         if src.deathmatch_bonus and getattr(src, 'in_deathmatch', False):
-            raw *= 1 + src.deathmatch_bonus
+            _b += (src.deathmatch_bonus)
         if src.backline_bonus and dst.row == 'back':
-            raw *= 1 + src.backline_bonus
+            _b += (src.backline_bonus)
         if src.multi_hit_bonus and ('次' in (sk.get('desc') or '') or '段' in (sk.get('desc') or '')):
-            raw *= 1 + src.multi_hit_bonus
+            _b += (src.multi_hit_bonus)
         if src.per_status:
             cnt = sum(1 for x in self.units if x.alive and x.side != src.side and (src.per_status[0] in x.status or src.per_status[0] in x.dots))
-            raw *= 1 + src.per_status[1] * cnt
+            _b += (src.per_status[1] * cnt)
         if src.first_round_bonus and self.round == 1:
-            raw *= 1 + src.first_round_bonus
+            _b += (src.first_round_bonus)
         desc = sk.get('desc') or ''
         allies = [x for x in self.units if x.alive and x.side == src.side]
         if dst.row == 'back' and allies:
-            raw *= 1 + sum(a.team_backline_bonus for a in allies)
+            _b += (sum(a.team_backline_bonus for a in allies))
         if dst.status.get('破甲') and allies:
-            raw *= 1 + sum(a.team_armor_break_bonus for a in allies)
+            _b += (sum(a.team_armor_break_bonus for a in allies))
         if (dst.status or dst.dots) and allies:
-            raw *= 1 + sum(a.team_control_bonus for a in allies)
+            _b += (sum(a.team_control_bonus for a in allies))
         if dst.hp / max(1, dst.max_hp) < 0.5:
             lb = max([a.team_low_bonus[1] for a in allies if a.team_low_bonus] or [0.0])
-            raw *= 1 + lb
+            _b += (lb)
         if self.round == 1:
-            raw *= 1 + sum(a.team_first_round_bonus for a in allies)
+            _b += (sum(a.team_first_round_bonus for a in allies))
         if '策略' in desc:
             ramps = [a.team_strat_ramp for a in allies if a.team_strat_ramp]
             if ramps:
                 per, cap = max(ramps)
-                raw *= 1 + min(cap, per * (self.round - 1))
+                _b += (min(cap, per * (self.round - 1)))
         if '连射' in desc and allies:
-            raw *= 1 + sum(a.team_chain_bonus for a in allies)
+            _b += (sum(a.team_chain_bonus for a in allies))
         if ('段' in desc or '次' in desc) and allies:
-            raw *= 1 + sum(a.team_multiseg for a in allies)
+            _b += (sum(a.team_multiseg for a in allies))
         if src.consecutive_bonus:
             if src.last_target is dst:
                 src.consecutive_stacks += 1
             else:
                 src.consecutive_stacks = 0
-            raw *= 1 + min(src.consecutive_bonus[1], src.consecutive_bonus[0] * src.consecutive_stacks)
+            _b += (min(src.consecutive_bonus[1], src.consecutive_bonus[0] * src.consecutive_stacks))
         if src.per_debuff_bonus:
-            raw *= 1 + src.per_debuff_bonus * (len(dst.dots) + len(dst.status))
+            _b += (src.per_debuff_bonus * (len(dst.dots) + len(dst.status)))
         for a in allies:
             if a.team_bonus_vs and dst.name in a.team_bonus_vs[0]:
-                raw *= 1 + a.team_bonus_vs[1]
+                _b += (a.team_bonus_vs[1])
             if a.team_troop_vs and (src.troop, dst.troop) == a.team_troop_vs[0]:
-                raw *= 1 + a.team_troop_vs[1]
+                _b += (a.team_troop_vs[1])
         if '策略' in desc:
             per = sum(a.per_summon_strat for a in allies)
             if per:
@@ -3161,49 +3245,51 @@ class Battle:
             key, val = src.dmg_vs_status
             hit = (key == 'controlled' and (bool(dst.status) or bool(dst.dots))) or (key in dst.status or key in dst.dots)
             if hit:
-                raw *= 1 + val
+                _b += (val)
         if src.dmg_vs_role and dst.role.startswith(src.dmg_vs_role[0]):
-            raw *= 1 + src.dmg_vs_role[1]
+            _b += (src.dmg_vs_role[1])
         if src.dmg_vs_low and dst.hp / max(1, dst.max_hp) < src.dmg_vs_low[0] / 100.0:
-            raw *= 1 + src.dmg_vs_low[1]
+            _b += (src.dmg_vs_low[1])
         if src.dmg_vs_full and dst.hp >= dst.max_hp:
-            raw *= 1 + src.dmg_vs_full
+            _b += (src.dmg_vs_full)
         if src.dmg_vs_high and dst.hp / max(1, dst.max_hp) >= src.dmg_vs_high[0] / 100.0:
-            raw *= 1 + src.dmg_vs_high[1]
+            _b += (src.dmg_vs_high[1])
         if getattr(src, 'mark_bonus', None) and getattr(dst, 'mark', None):
-            raw *= 1 + min(src.mark_bonus[1], src.mark_bonus[0] * self.round)
+            _b += (min(src.mark_bonus[1], src.mark_bonus[0] * self.round))
         if src.armor_break_bonus and dst.status.get('破甲'):
-            raw *= 1 + src.armor_break_bonus
+            _b += (src.armor_break_bonus)
         if src.chase_bonus and ('追击' in desc or '连射' in desc or '次' in desc):
-            raw *= 1 + src.chase_bonus
+            _b += (src.chase_bonus)
         if src.chain_bonus and '连射' in desc:
-            raw *= 1 + src.chain_bonus
+            _b += (src.chain_bonus)
         if src.charge_bonus and src.troop == '骑兵':
-            raw *= 1 + src.charge_bonus
+            _b += (src.charge_bonus)
         if src.ambush_bonus and dst.row == 'back':
-            raw *= 1 + src.ambush_bonus
+            _b += (src.ambush_bonus)
         if src.slow_strategy_vuln and '策略' in desc and dst.slow_count:
             if any(a.alive and a.side == src.side and a.slow_strategy_vuln for a in self.units):
-                raw *= 1 + src.slow_strategy_vuln * dst.slow_count
+                _b += (src.slow_strategy_vuln * dst.slow_count)
         # 战意增长：1v1 从第 6 回合、团队战从第 7 回合起逐步增伤
         ramp_start = 6 if sum(1 for x in self.units if not x.is_summon) <= 2 else 7
         if self.round > ramp_start:
-            raw *= 1 + 0.14 * (self.round - ramp_start)
+            _b += (0.14 * (self.round - ramp_start))
         if src.side != dst.side:
             for a in self.units:
                 if a.alive and a.side == src.side and a.backline_vuln and dst.row == 'back':
-                    raw *= 1 + a.backline_vuln
+                    _b += (a.backline_vuln)
                     break
         elif src.side == dst.side:
             for a in self.units:
                 if a.alive and a.side != src.side and a.friendly_fire_bonus:
-                    raw *= 1 + a.friendly_fire_bonus
+                    _b += (a.friendly_fire_bonus)
                     break
         # 阵营克制
         if COUNTER.get(src.faction) == dst.faction:
-            raw *= 1.25
+            _b += (0.2500)
         elif COUNTER.get(dst.faction) == src.faction:
-            raw *= 0.85
+            _b += (-0.1500)
+        # 所有增伤按“求和 + 软上限”结算（原先是 40 多项连乘，条件全中会爆到十几倍）
+        raw *= 1 + _soft_sum(_b)
         # 暴击
         is_first = getattr(src, 'first_attack_used', -1) != self.round
         is_crit = self.rng.random() < src.crit() or getattr(src, 'forced_crit', 0) > 0
@@ -3588,6 +3674,8 @@ class Battle:
         # 回合开始类效果在下一回合起点结算
         self.round += 1
         self.acted.clear()
+        for u in self.units:
+            u.acts_round = 0
         if self.round > MAX_ROUNDS:
             self.judge()
             return
@@ -3621,6 +3709,12 @@ class Battle:
             if not u.alive:
                 continue
             u.battle_round = self.round
+            # 眩晕 / 恐惧 改为按“回合”计时：被控 1 回合就只丢 1 个回合的出手
+            for k in ('眩晕', '恐惧'):
+                if u.status.get(k, 0) > 0:
+                    u.status[k] -= 1
+                    if u.status[k] <= 0:
+                        del u.status[k]
             if getattr(u, 'chain', None):
                 u.chain['turns'] -= 1
                 if u.chain['turns'] <= 0:
