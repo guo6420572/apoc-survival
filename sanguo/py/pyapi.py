@@ -771,7 +771,9 @@ for gid in range(11, 701):
 # 做法：对每关枚举候选敌阵，用基准玩家队实跑（同档 1.3 倍，代表升阶/词条），
 # 选胜率最贴近目标曲线的一套，并用 mul 微调。校准脚本 calibrate2.py / recal.py。
 # 结果落盘后此处只读，保证关卡内容确定、启动不额外耗时。
-_CAL_FILE = os.path.join(HERE, '关卡难度校准_20261214.json')
+_CAL_FILE = os.path.join(HERE, 'levels_cal.json')          # ASCII 名，避免 apk 内资产名编码问题
+if not os.path.exists(_CAL_FILE):
+    _CAL_FILE = os.path.join(HERE, '关卡难度校准_20261214.json')
 try:
     with open(_CAL_FILE, encoding='utf-8') as _f:
         _CAL = json.load(_f)
