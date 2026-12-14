@@ -7132,9 +7132,24 @@ function handleEvent(ev) {
   const dst = findCard(ev, 'dst');
   switch (ev.kind) {
     case 'combo': {
+      // 旧版引擎把“普攻连击”也放进 combo；没有 name 时按连击处理，避免横幅显示 undefined
+      if (!ev.name) {
+        const who = ev.unit || ev.src || '';
+        showComboBanner(`连击 · ${who}${ev.dst ? ' → ' + ev.dst : ''}`);
+        log(`${who} 连击${ev.dst ? ' ' + ev.dst : ''}`, 'd');
+        break;
+      }
       showComboBanner(`${ev.name}${ev.desc ? ' · ' + ev.desc : ''}`);
       log(`合击技：${ev.name}`, 's');
       try { AudioSys.play('chime'); } catch (e) { /* ignore */ }
+      break;
+    }
+    case 'double': {
+      const who = ev.unit || ev.src || '';
+      const to = ev.dst || '';
+      showComboBanner(`连击${to ? ' · ' + who + ' → ' + to : ''}`);
+      log(`${who} 连击${to ? ' ' + to : ''}`, 'd');
+      if (src) { cardFx(src, 'fx-cast', 220); floatText(src, '连击', 'crit'); }
       break;
     }
     case 'action': {
