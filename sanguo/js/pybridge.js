@@ -30,13 +30,33 @@
   }
 
   /* ---------- JS 战斗引擎 worker ---------- */
+  var SGV = '20261214fix9';   // 与 index.html 的脚本版本戳一致，避免老 worker 被缓存复用
   var worker = null, seq = 0, pending = {}, bootError = null;
   function startWorker() {
     if (worker) return worker;
-    worker = new Worker('js/pyworker.js');
+    worker = new Worker('js/pyworker.js?v=' + SGV);
     worker.onmessage = function (e) {
       var d = e.data;
-      if (d.type === 'progress') { showLoad(d.text); return; }
+      try {
+        window.__sgLog = window.__sgLog || [];
+        if (window.__sgLog.length < 40) window.__sgLog.push((d && d.type) || ('res#' + (d && d.id)));
+      } catch (err0) { /* ignore */ }
+      if (d.type === 'progress') {
+        // 预热阶段的进度不弹提示（页面刚打开就冒个“正在装载…”很吵）；只有真的有请求在等才显示
+        if (Object.keys(pending).length) showLoad(d.text);
+        return;
+      }
+      if (d.type === 'ready') {
+        window.__sgEngineMs = d.ms;
+        window.__sgEngineReadyAt = Date.now();
+        showLoad('');
+        return;
+      }
+      if (d.type === 'boot-error') {
+        window.__sgEngineError = d.message;
+        showLoad('引擎加载失败：' + d.message);
+        return;
+      }
       var p = pending[d.id];
       if (!p) return;
       delete pending[d.id];
@@ -132,13 +152,31 @@
     }
   };
 
-  /* 用户第一次交互后预热引擎，等真正开战时基本已就绪 */
-  var warmed = false;
+  /* 预热：过去要等用户第一次点击才启动 Worker，开战那一刻才开始下载 11MB 的 Pyodide。
+     现在页面 load 后立刻起 Worker 并发 warm（首屏渲染与引擎加载并行），
+     用户点“征战/开战”时引擎通常已就绪；IndexedDB 缓存命中时二次进入几乎瞬开。
+     只重建一次的保护：若 20 秒既没就绪也没报错（个别 WebView 在 load 瞬间起
+     Worker 会卡在编译阶段），终止并重新拉起一次。 */
+  var warmed = false, bootRetried = false;
   function warmOnce() {
     if (warmed) return;
     warmed = true;
-    setTimeout(warmup, 800);
+    try {
+      var w = startWorker();
+      w.postMessage({ type: 'warm' });
+      if (!bootRetried) {
+        setTimeout(function () {
+          if (window.__sgEngineReadyAt || window.__sgEngineError || bootRetried) return;
+          bootRetried = true;
+          try { worker.terminate(); } catch (e) { /* ignore */ }
+          worker = null; pending = {}; warmed = false;
+          warmOnce();
+        }, 20000);
+      }
+    } catch (e) { /* ignore */ }
   }
+  if (document.readyState === 'complete') setTimeout(warmOnce, 400);
+  else window.addEventListener('load', function () { setTimeout(warmOnce, 400); }, { once: true });
   window.addEventListener('pointerdown', warmOnce, { once: true });
   window.addEventListener('keydown', warmOnce, { once: true });
 })();
