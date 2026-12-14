@@ -2,7 +2,7 @@
    与旧 worker 接口一致：收到 {id, path, query, body}，回 {id, status, json}，加载期发 {type:'progress'} */
 var SITE = new URL('../', self.location.href).href;
 var FILES = [
-  'py/pyapi.py', 'py/data.json', 'py/bio.json', 'py/levels_cal.json',
+  'py/pyapi.py', 'py/data.json', 'py/bio.json', 'py/levels_cal.json', 'py/levels_auto.json',
   'py/engine/__init__.py', 'py/engine/core.py', 'py/engine/api.py',
   'py/engine/traits.py',
   'py/engine/traits_data1.py', 'py/engine/traits_data2.py',

@@ -328,6 +328,60 @@ def _apply_formation(units, fid):
         u._finalize()
 
 
+EQ_SLOTS = ('武器', '甲胄', '坐骑', '兵符')
+
+
+def prog_mult(prog):
+    """玩家养成带来的六维总倍率（星级/重复星/装备强化/突破/觉醒）。
+    独立成函数，供 '敌阵随练度同步' 复用，避免只在一处生效。"""
+    if not prog:
+        return 1.0
+    eq = prog.get('equip') or {}
+    levels = []
+    for slot in EQ_SLOTS:
+        try:
+            levels.append(max(0, min(8, int(eq.get(slot, 0)))))
+        except Exception:
+            levels.append(0)
+    total = sum(levels)
+    try:
+        bt = max(0, min(8, int(prog.get('bt', 0) or 0)))
+        aw = max(0, min(10, int(prog.get('aw', 0) or 0)))
+        star = max(0, min(6, int(prog.get('star', 0) or 0)))
+        dupstar = max(0, min(10, int(prog.get('dupStar', 0) or 0)))
+    except Exception:
+        bt = aw = star = dupstar = 0
+    return (1 + 0.10 * dupstar + 0.02 * total + (0.15 if all(x > 0 for x in levels) else 0)
+            + 0.06 * bt + 0.04 * aw + 0.03 * star)
+
+
+def ref_mult(equip):
+    """校准基准玩家（星2/重2/无突破/无觉醒，只有关卡自带装备等级）的倍率。"""
+    return prog_mult({'star': 2, 'dupStar': 2, 'bt': 0, 'aw': 0,
+                      'equip': {s: equip for s in EQ_SLOTS}})
+
+
+def player_scale(progress, equip=0, k=0.90, lo=0.55, hi=3.40):
+    """玩家练度相对校准基准的比值 ^k。用于让敌阵跟着练度走，
+    而不是让高练度玩家把整条曲线打成一路秒杀。"""
+    vals = [prog_mult(p) for p in (progress or {}).values() if p]
+    if not vals:
+        return 1.0
+    pm = sum(vals) / float(len(vals))
+    r = pm / max(0.5, ref_mult(equip))
+    r = max(lo, min(hi, r))
+    return r ** k
+
+
+def scale_enemy_cfg(cfg, progress, equip=None, k=0.90):
+    """按玩家练度给敌方配置加码：返回新的 config_b，不动调用方传入的 dict。"""
+    cfg = dict(cfg or {})
+    equip = int(cfg.get('equip') or 0) if equip is None else equip
+    s = player_scale(progress, equip=equip, k=k)
+    cfg['mul'] = float(cfg.get('mul') or 1.0) * s
+    return cfg
+
+
 def _apply_progress(u, prog):
     """把玩家的技能等级、装备等级与技能书/战法书/神器/秘宝/印记应用到单位。"""
     if not prog:
@@ -354,7 +408,7 @@ def _apply_progress(u, prog):
                 pass
         u.skills[typ] = sk
     eq = prog.get('equip') or {}
-    slots = ['武器', '甲胄', '坐骑', '兵符']
+    slots = list(EQ_SLOTS)
     levels = []
     for slot in slots:
         try:
@@ -369,7 +423,7 @@ def _apply_progress(u, prog):
         dupstar = max(0, min(10, int(prog.get('dupStar', 0) or 0)))
     except Exception:
         bt = aw = star = dupstar = 0
-    mult = 1 + 0.10 * dupstar + 0.02 * total + (0.15 if all(x > 0 for x in levels) else 0) + 0.06 * bt + 0.04 * aw + 0.03 * star
+    mult = prog_mult(prog)
     if mult != 1:
         for k in core.SIX:
             u.stats[k] *= mult
@@ -464,6 +518,94 @@ def _apply_progress(u, prog):
     u._finalize()
 
 
+AUTO_TABLE = [(1, 0.82), (100, 0.95), (200, 1.05), (300, 1.15),
+              (400, 1.24), (500, 1.33), (620, 1.42), (700, 1.50)]
+AUTO_EXP = 0.55
+
+
+def auto_target(cfg, stage=None):
+    """把关卡号映射成敌方目标战力倍数（线性插值；无关卡号时用敌将等级反推）。"""
+    try:
+        gid = float(stage or 0)
+    except Exception:
+        gid = 0.0
+    if gid <= 0:
+        try:
+            lv = float((cfg or {}).get('level') or 1)
+        except Exception:
+            lv = 1.0
+        gid = 1 + (lv - 1) * 699.0 / 99.0
+    tbl = AUTO_TABLE
+    if gid <= tbl[0][0]:
+        return tbl[0][1]
+    for (g0, v0), (g1, v1) in zip(tbl, tbl[1:]):
+        if gid <= g1:
+            k = (gid - g0) / float(max(1, g1 - g0))
+            return v0 + (v1 - v0) * k
+    return tbl[-1][1]
+
+
+def prepare_enemy_cfg(cfg, stage=None, target=None, exp=None):
+    """给敌方配置挂上"按玩家实际战力配平"的参数（服务端与静态版共用一份口径）。"""
+    out = dict(cfg or {})
+    if not out:
+        return out
+    out['auto_scale'] = True
+    out['auto_target'] = float(target if target is not None else auto_target(out, stage))
+    out['auto_exp'] = float(exp if exp is not None else AUTO_EXP)
+    return out
+
+
+def _unit_strength(u):
+    """单个单位的"实战强度"—— 直接照着伤害公式与减伤公式算，而不是拿裸属性猜。
+
+    伤害 ≈ 攻击 × (1 + 主属性×0.0065 + 副属性×0.0026)
+    有效兵力 ≈ 兵力 / (1 - 减伤)
+    两者相乘 ≈ 一个单位在互相站桩时的"能打能扛"总量，TTK 对称。
+    """
+    try:
+        wu = u.stat('武勇')
+        zh = u.stat('智谋')
+        tong = u.stat('威仪')
+    except Exception:
+        wu = u.stats.get('武勇', 1) or 1
+        zh = u.stats.get('智谋', 1) or 1
+        tong = u.stats.get('威仪', 1) or 1
+    main, sub = (wu, zh) if wu >= zh else (zh, wu)
+    dmg = main * (1 + 0.0065 * main + 0.0026 * sub)
+    dr = min(0.85, 0.15 + 0.005 * tong)
+    hp = max(1.0, float(getattr(u, 'max_hp', 1) or 1))
+    # 出手频率与暴击：机变决定读条（100+机变×0.8），天命决定暴击率（5%+天命×0.4%）
+    try:
+        ji = u.stat('机变')
+        ming = u.stat('天命')
+    except Exception:
+        ji = u.stats.get('机变', 1) or 1
+        ming = u.stats.get('天命', 1) or 1
+    spd = (100 + ji * 0.8) / 100.0
+    crit = 1.0 + 0.5 * min(0.6, 0.05 + 0.004 * ming)
+    return max(1.0, dmg * hp / max(0.15, 1.0 - dr) * (spd ** 0.8) * crit)
+
+
+def _unit_power(units):
+    """单队综合战力 = Σ 实战强度（伤害口径 × 有效兵力口径）。"""
+    return sum(_unit_strength(u) for u in units)
+
+
+def _build_side(names, side, cfg, rec, skills, talents):
+    """按给定配置造一队（含等级/突破/觉醒/装备与威压 mul）。"""
+    core.LEVEL, core.BT, core.AW, core.EQUIP = cfg['level'], cfg['bt'], cfg['aw'], cfg['equip']
+    core.MUL = float(cfg.get('mul') or 1.0)
+    out = []
+    for n in names:
+        u = core.Unit(rec[n], skills[n], talents[n])
+        u.side = side
+        out.append(u)
+    core.assign_rows(out)
+    core.MUL = 1.0
+    return out
+
+
 def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
                   config_a=None, config_b=None, progress_a=None, progress_b=None,
                   buffs_a=None, buffs_b=None, bonds_a=None, bonds_b=None,
@@ -495,6 +637,45 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
         for u in units:
             if u.side == 1 and u.name in progress_b:
                 _apply_progress(u, progress_b[u.name])
+    # 练度配平：以玩家"实际成型的战力"（含装备/神器/秘宝/印记/词条）为基准，
+    # 反推敌方需要多少威压才能落在目标强度。这是唯一不依赖"猜测玩家练度"的口径。
+    # 战力对属性的响应不是线性的，所以先用 1.5 次幂估一步，再实测修正一次，避免系统性偏软。
+    if cb.get('auto_scale'):
+        try:
+            pa = _unit_power([u for u in units if u.side == 0])
+            tgt = float(cb.get('auto_target') or 1.0)
+            exp = float(cb.get('auto_exp') or 0.55)
+            foe = [u for u in units if u.side == 1]
+            pb = _unit_power(foe)
+            if pa > 0 and pb > 0 and tgt > 0:
+                want = pa * tgt
+                f = max(0.35, min(8.0, (want / pb) ** exp))
+                units = [u for u in units if u.side == 0]
+                units += _build_side(team_b, 1, cb, rec, skills, talents)
+                for u in units:
+                    if u.side == 1:
+                        for k in core.SIX:
+                            u.stats[k] *= f
+                        try:
+                            u._finalize()
+                        except Exception:
+                            pass
+                # 二次修正：实测战力与目标还差多少，再按同一指数补一次
+                foe = [u for u in units if u.side == 1]
+                pb2 = _unit_power(foe)
+                if pb2 > 0:
+                    corr = (want / pb2) ** exp
+                    corr = max(0.6, min(1.8, corr))
+                    if abs(corr - 1.0) > 0.03:
+                        for u in foe:
+                            for k in core.SIX:
+                                u.stats[k] *= corr
+                            try:
+                                u._finalize()
+                            except Exception:
+                                pass
+        except Exception:
+            pass
     if buffs_a:
         for u in units:
             if u.side == 0:

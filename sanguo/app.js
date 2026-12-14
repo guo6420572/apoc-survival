@@ -6688,6 +6688,8 @@ async function startBattle() {
   }
   if (S.mode === 'level' && S.levelData) {
     body.enemy_config = S.levelData.config;
+    body.stage = S.levelData.id;               // 关卡号：服务端据此取目标强度曲线
+    body.fails = (S.progress && S.progress.fails && S.progress.fails[S.levelData.id]) || 0;   // 连败次数：越输敌阵越松
     const mod = levelModifier(S.levelData.id);
     if (mod) {
       body.player_buffs = (body.player_buffs || []).concat([{ effect: mod.effect }]);
@@ -7791,6 +7793,7 @@ function showResult(data) {
       const stars = rounds <= 10 ? 3 : rounds <= 18 ? 2 : 1;
       S.progress.stars[lv.id] = Math.max(S.progress.stars[lv.id] || 0, stars);
       S.progress.unlocked = Math.max(S.progress.unlocked, Math.min(700, lv.id + 1));
+      if (S.progress.fails) delete S.progress.fails[lv.id];
       saveProgress();
       notifyStaminaGrowth(capBefore);
       renderLevels();
@@ -7804,8 +7807,12 @@ function showResult(data) {
         setTimeout(() => playChapterCinema(lv.id), 2000);
       }
     } else {
+      S.progress.fails = S.progress.fails || {};
+      S.progress.fails[lv.id] = Math.min(9, (S.progress.fails[lv.id] || 0) + 1);
+      saveProgress();
+      const f = S.progress.fails[lv.id];
       $('#resultTitle').textContent = '战败';
-      $('#resultSub').textContent = `第 ${lv.id} 关 · ${lv.name} · ${rounds} 回合，调整阵容再战`;
+      $('#resultSub').textContent = `第 ${lv.id} 关 · ${lv.name} · ${rounds} 回合，调整阵容再战` + (f >= 2 ? ` · 敌阵已松动，再战更易` : '');
       $('#next').hidden = true;
     }
     $('#status').textContent = `关卡结束 · ${win}`;
