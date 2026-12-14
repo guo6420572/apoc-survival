@@ -2,12 +2,13 @@
    与旧 worker 接口一致：收到 {id, path, query, body}，回 {id, status, json}，加载期发 {type:'progress'} */
 var SITE = new URL('../', self.location.href).href;
 var FILES = [
-  'py/pyapi.py', 'py/data.json', 'py/bio.json',
+  'py/pyapi.py', 'py/data.json', 'py/bio.json', 'py/levels_cal.json',
   'py/engine/__init__.py', 'py/engine/core.py', 'py/engine/api.py',
   'py/engine/traits.py',
   'py/engine/traits_data1.py', 'py/engine/traits_data2.py',
   'py/engine/traits_data3.py', 'py/engine/traits_data4.py'
 ];
+var BUILD = '20261214balance';
 var ready = null;
 
 function progress(t) { self.postMessage({ type: 'progress', text: t }); }
@@ -21,7 +22,7 @@ function boot() {
     var chain = Promise.resolve();
     FILES.forEach(function (f) {
       chain = chain.then(function () {
-        return fetch(new URL(f, SITE).href).then(function (r) {
+        return fetch(new URL(f + '?v=' + BUILD, SITE).href, { cache: 'no-store' }).then(function (r) {
           if (!r.ok) throw new Error('缺少文件 ' + f + '（' + r.status + '）');
           return r.arrayBuffer();
         }).then(function (buf) {
