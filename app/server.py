@@ -753,6 +753,16 @@ for lv in LEVELS:
         lv['enemies'] = list(_c['enemies'])[:5]
         lv['config']['mul'] = float(_c.get('mul') or 1.0)
 
+# ---- 逐关"目标强度"表：敌方战力 / 玩家实际战力 的目标比 ----
+# 由 cal_auto.py 以成型玩家为标尺逐关二分校准得出；练度差异由战力配平自动抵消，
+# 这张表只负责难度曲线本身（前期高、后期降、不出现断崖）。
+_AUTO_FILE = os.path.join(HERE, 'levels_auto.json')
+try:
+    with open(_AUTO_FILE, encoding='utf-8') as _f:
+        _AUTO = {str(k): float(v) for k, v in json.load(_f).items()}
+except (OSError, ValueError, TypeError):
+    _AUTO = {}
+
 for lv in LEVELS:
     lv['recommend'] = dict(lv['config'])
     lv['power'] = _power(lv['enemies'], lv['config'])
@@ -1337,6 +1347,29 @@ CACHE_CARD = 'public, max-age=86400'
 CACHE_API = 'no-store'
 
 
+# 敌阵配平：目标强度曲线与换算指数都在 engine/api.py 里，服务端只做透传，
+# 保证网页版、APK、校准脚本三处口径完全一致。
+def _scale_b(body):
+    cfg = dict(body.get('enemy_config') or {})
+    if not cfg:
+        return cfg
+    try:
+        tgt = body.get('auto_target')
+        if tgt is None and _AUTO:
+            tgt = _AUTO.get(str(body.get('stage') or ''))
+        if tgt is not None:
+            # 连败降压：同一关连输越多，敌阵越松（每次 -12%，最多 -55%）。
+            # 这是"防卡关"的兜底，不改变首通应有的难度。
+            try:
+                fails = max(0, min(9, int(body.get('fails') or 0)))
+            except Exception:
+                fails = 0
+            if fails:
+                tgt = float(tgt) * max(0.45, 1.0 - 0.12 * fails)
+        return api.prepare_enemy_cfg(cfg, body.get('stage'), tgt, body.get('auto_exp'))
+    except Exception:
+        return cfg
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
@@ -1654,7 +1687,7 @@ class Handler(BaseHTTPRequestHandler):
                                        bt=int(body.get('bt') or 0),
                                        aw=int(body.get('aw') or 0),
                                        equip=int(body.get('equip') or 0),
-                                       config_b=body.get('enemy_config'),
+                                       config_b=_scale_b(body),
                                        progress_a=body.get('player_progress'),
                                        buffs_a=body.get('player_buffs'),
                                        buffs_b=body.get('enemy_buffs'),
@@ -1748,7 +1781,7 @@ class Handler(BaseHTTPRequestHandler):
                                  bt=int(body.get('bt') or 0),
                                  aw=int(body.get('aw') or 0),
                                  equip=int(body.get('equip') or 0),
-                                 config_b=body.get('enemy_config'),
+                                 config_b=_scale_b(body),
                                  progress_a=body.get('player_progress'),
                                        buffs_a=body.get('player_buffs'),
                                        buffs_b=body.get('enemy_buffs'),
