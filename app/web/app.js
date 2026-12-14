@@ -7168,6 +7168,10 @@ function handleEvent(ev) {
         } else if (R(ev.dmg) >= 600) battleShake(false);
         floatText(dst, `-${R(ev.dmg)}`, ev.crit ? 'crit' : 'dmg');
         if (window.HeroShow) HeroShow.hit(ev.src, dst, { crit: ev.crit, dmg: R(ev.dmg) });
+        // 护盾挡下的那部分单独飘字，否则玩家只看到伤害变小、不知道盾在起作用
+        if (ev.absorb > 0) {
+          setTimeout(() => floatText(dst, `盾 -${R(ev.absorb)}`, 's'), 120);
+        }
       }
       const dl = skillTypeLabel(ev.src, ev.skill);
       try {
@@ -7209,6 +7213,14 @@ function handleEvent(ev) {
       break;
     }
     case 'heal': {
+      const amt = R(ev.amount);
+      if (amt <= 0) {
+        // 满血 / 禁疗 / 减疗到底：不再打“治疗 +0”，直接说清楚为什么没加上
+        const why = ev.blocked || '无效';
+        if (dst) floatText(dst, why === '已满' ? '已满' : '禁疗', 's');
+        log(`${ev.src} 治疗 ${ev.dst} 未生效（${why}）`, 's');
+        break;
+      }
       if (dst) {
         setHp(dst, ev.dst_hp);
         /* 有 HeroShow 时治疗走莲华贴图，旧的 fx-heal 卡面描边 + heal-ring 光环会与贴图叠成双层，跳过 */
@@ -7218,11 +7230,11 @@ function handleEvent(ev) {
           cardFx(dst, 'fx-heal', 360);
           spawnFx(dst, 'heal-ring', 480);
         }
-        floatText(dst, `+${R(ev.amount)}`, 'heal');
+        floatText(dst, `+${amt}`, 'heal');
       }
-      recordHeal(ev.src, ev.src_side, R(ev.amount), ev.skill ? skillTypeLabel(ev.src, ev.skill) : '持续回复/被动');
-      bumpStat(ev.src, ev.src_side, 'heal', R(ev.amount));
-      log(`${ev.src} 治疗 ${ev.dst} +${R(ev.amount)}`, 'h');
+      recordHeal(ev.src, ev.src_side, amt, ev.skill ? skillTypeLabel(ev.src, ev.skill) : '持续回复/被动');
+      bumpStat(ev.src, ev.src_side, 'heal', amt);
+      log(`${ev.src} 治疗 ${ev.dst} +${amt}`, 'h');
       try { AudioSys.play('heal', { pan: ev.dst_side === 1 ? 0.3 : -0.3 }); } catch (e) { /* ignore */ }
       break;
     }
@@ -7281,8 +7293,13 @@ function handleEvent(ev) {
       log(`${ev.src} 使 ${ev.dst} ${ev.stat}${ev.amount >= 0 ? '+' : ''}${R(ev.amount)}%（${ev.turns}回合）`, 's');
       break;
     case 'shield':
-      if (dst) floatText(dst, `护盾 ${R(ev.amount)}`, 's');
-      log(`${ev.src} 为 ${ev.dst} 施加护盾 ${R(ev.amount)}`, 's');
+      if (R(ev.amount) > 0) {
+        if (dst) floatText(dst, `护盾 +${R(ev.amount)}`, 's');
+        log(`${ev.src} 为 ${ev.dst} 施加护盾 ${R(ev.amount)}`, 's');
+      } else {
+        // 已经顶到上限：不要飘一个“护盾 0”出来
+        log(`${ev.src} 为 ${ev.dst} 施加护盾失败（${ev.blocked || '已达上限'}）`, 's');
+      }
       break;
     case 'rage_gain':
       if (dst) floatText(dst, `怒气+${R(ev.amount)}`, 's');
@@ -7340,6 +7357,74 @@ function handleEvent(ev) {
       log(`【特性】${ev.unit}：${ev.text}${ev.dst ? `（${ev.dst}）` : ''}`, 's');
       break;
     }
+    /* 以下事件以前引擎会发、前端没人接，玩家只看到“治疗 +0”“伤害少了一截”却不知道原因 */
+    case 'debuff': {
+      const st = ev.status || '减益';
+      if (dst) floatText(dst, st, 'dmg');
+      log(`${ev.src} 使 ${ev.dst} 陷入${st}`, 's');
+      break;
+    }
+    case 'status':
+      if (dst) floatText(dst, ev.status || '状态', 's');
+      log(`${ev.src} 使 ${ev.dst} 受到${ev.status || '状态'}影响`, 's');
+      break;
+    case 'dot_apply':
+      if (dst) floatText(dst, `${ev.dot || '持续伤害'}${ev.stacks ? '×' + ev.stacks : ''}`, 'dmg');
+      log(`${ev.src} 对 ${ev.dst} 施加${ev.dot || '持续伤害'}${ev.stacks ? ` ${ev.stacks} 层` : ''}`, 's');
+      break;
+    case 'resist_control':
+      if (dst) floatText(dst, '抵抗', 's');
+      log(`${ev.unit} 抵抗了${ev.status || '控制'}`, 's');
+      break;
+    case 'reflect':
+      if (dst) floatText(dst, `反伤 -${R(ev.dmg)}`, 'dmg');
+      log(`${ev.src} 反伤 ${ev.dst} ${R(ev.dmg)}`, 'd');
+      break;
+    case 'rage': {
+      const amt = R(ev.amount);
+      if (dst) floatText(dst, `怒气${amt >= 0 ? '+' : ''}${amt}`, 's');
+      log(`${ev.src} ${amt >= 0 ? '为' : '吸取'} ${ev.dst} 怒气${amt >= 0 ? '+' : ''}${amt}`, 's');
+      break;
+    }
+    case 'mark':
+      if (dst) floatText(dst, '印记', 's');
+      log(`${ev.src} 为 ${ev.dst} 施加印记（${ev.turns || 1} 回合）`, 's');
+      break;
+    case 'immune':
+      if (dst) floatText(dst, '无敌', 's');
+      log(`${ev.unit} 处于无敌`, 's');
+      break;
+    case 'charge':
+      if (src) floatText(src, '蓄力', 's');
+      log(`${ev.unit} 蓄力${ev.turns ? ` ${ev.turns} 回合` : ''}`, 's');
+      break;
+    case 'execute':
+      log(`${ev.src} 斩杀 ${ev.dst}`, 'd');
+      break;
+    case 'steal':
+      if (dst) floatText(dst, '被夺魂', 'dmg');
+      log(`${ev.src} 夺取了 ${ev.dst} 的增益`, 's');
+      break;
+    case 'steal_buff':
+      log(`${ev.src} 偷取 ${ev.dst} 的增益`, 's');
+      break;
+    case 'untargetable':
+      log(`${ev.unit} 无法被选中（${ev.rounds} 回合）`, 's');
+      break;
+    case 'confuse':
+      if (dst) floatText(dst, '混乱', 'dmg');
+      log(`${ev.unit} 陷入混乱`, 's');
+      break;
+    case 'delay':
+      if (dst) floatText(dst, '延后出手', 's');
+      log(`${ev.src} 使 ${ev.dst} 出手延后`, 's');
+      break;
+    case 'share':
+      log(`${ev.guard} 为 ${ev.dst} 分担伤害 ${R(ev.dmg)}`, 's');
+      break;
+    case 'stat_steal':
+      log(`${ev.src} 夺取 ${ev.dst} 的属性`, 's');
+      break;
     default:
       break;
   }

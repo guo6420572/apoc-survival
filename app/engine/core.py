@@ -1974,7 +1974,9 @@ class Unit:
             leader = team[0] if team else None
             if leader and leader.alive and leader.hp / max(1, leader.max_hp) < pct / 100.0:
                 v += gain / 100.0
-        return v
+        # 降攻可以叠，但最多叠到七成五：再多的减攻也只是让双方磨，不该把输出削成 1 点
+        # 增攻同样封顶 +200%：同一个人反复给自己/全队续 buff 不该把伤害叠到失控
+        return max(-0.75, min(2.0, v))
 
     def buff_sum(self, key):
         return sum(b['value'] for b in self.buffs if b['stat'] == key)
@@ -1986,6 +1988,13 @@ class Unit:
         if abs(value) < 1e-9:
             return
         self.buffs.append({'stat': stat, 'value': value, 'turns': turns, 'src': src})
+
+    def gain_shield(self, amount, cap_ratio=0.6):
+        """加护盾，统一按兵力上限比例封顶，任何来源都不会堆成无敌盾。"""
+        cap = self.max_hp * cap_ratio
+        before = self.shield
+        self.shield = min(cap, max(0.0, self.shield) + max(0.0, amount))
+        return self.shield - before
 
     def tick(self):
         # 自身行动开始：递减 buff/状态
@@ -2453,7 +2462,7 @@ class Battle:
                 self.heal(src, a, pct=0.15, skill=combo.get('name', '合击'))
         elif kind == 'shield_team':
             for a in allies:
-                a.shield += a.max_hp * 0.15
+                a.gain_shield(a.max_hp * 0.15)
                 a.add_buff('dr', 0.10, 2)
         for a in allies:
             a.rage = max(0.0, a.rage - 30.0)
@@ -2686,6 +2695,15 @@ class Battle:
         # 治疗
         if eff['heal'] or eff['heal_stat']:
             targets = self.targets(u, eff['heal_target'])
+            # 纯治疗技能不该往满血的人身上丢（否则一整场都是“治疗 +0”）：
+            # 有伤兵就只治伤兵；全员满血时改治最需要的那个人，保证被动/护佑照常触发
+            if not (eff['damage'] or eff['buffs'] or eff['shield'] or eff['control']
+                    or eff.get('dots') or eff['dispel'] or eff['summon'] or eff['rage']):
+                hurt = [t for t in targets if t.hp < t.max_hp - 0.5]
+                if hurt:
+                    targets = hurt
+                elif len(targets) > 1:
+                    targets = [min(targets, key=lambda x: x.hp / max(1, x.max_hp))]
             for t in targets:
                 if eff['heal_stat']:
                     st, coef = eff['heal_stat']
@@ -2700,6 +2718,13 @@ class Battle:
                 a.team_shield_aura for a in self.units if a.alive and a.side == u.side)
             for t in targets:
                 add = u.stat(stat) * coef * power * boost
+                # 护盾不再无限叠：上限为该单位兵力上限的 60%，避免长局里滚成打不动的“盾墙”
+                cap = t.max_hp * 0.6
+                add = max(0.0, min(add, cap - t.shield))
+                if add <= 0.5:
+                    self.ev('shield', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side,
+                            amount=0, skill=sk.get('name', ''), blocked='已达上限')
+                    continue
                 t.shield += add
                 self.ev('shield', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side,
                         amount=int(round(add)), skill=sk.get('name', ''))
@@ -3413,7 +3438,8 @@ class Battle:
                 if sharer.hp <= 0:
                     self._kill(sharer, src, 0)
         dst.hp -= dmg
-        self.ev('damage', src=src.name, src_side=src.side, dst=dst.name, dst_side=dst.side, skill=sk['name'], dmg=dmg, crit=is_crit, dst_hp=round(dst.hp))
+        absorbed = int(round(shield_before - dst.shield))
+        self.ev('damage', src=src.name, src_side=src.side, dst=dst.name, dst_side=dst.side, skill=sk['name'], dmg=dmg, crit=is_crit, dst_hp=round(dst.hp), absorb=max(0, absorbed))
         # 伤害反弹（反噬/铁壁）
         if dmg > 0 and getattr(dst, 'reflect_pct', 0) > 0 and src.alive:
             back = max(1, int(dmg * dst.reflect_pct))
@@ -3526,7 +3552,7 @@ class Battle:
         for a in self.units:
             if a is not u and a.alive and a.side == u.side and a.team_revive:
                 u.hp = max(1, int(u.max_hp * a.team_revive))
-                u.shield += a.stat('威仪') * max(1.0, a.team_revive * 5)
+                u.gain_shield(a.stat('威仪') * max(1.0, a.team_revive * 5))
                 a.team_revive = None
                 self.ev('revive', src=a.name, src_side=a.side, dst=u.name, dst_side=u.side)
                 return
@@ -3650,22 +3676,38 @@ class Battle:
     def heal(self, src, tgt, pct=None, flat=None, skill=''):
         if not tgt.alive:
             return
+        # 满血不需要治疗：静默跳过（以前会进一条“治疗 +0”刷屏，看着像治疗坏了）
+        if tgt.hp >= tgt.max_hp - 0.5:
+            return
         base = flat if flat is not None else tgt.max_hp * (pct or 0)
         out_aura = sum(a.team_heal_out for a in (getattr(src, 'team_units', None) or []) if a.alive)
         in_aura = sum(a.team_heal_in for a in (getattr(tgt, 'team_units', None) or []) if a.alive)
+        blocked = ''
         if tgt.status.get('禁疗'):
-            amount = 0
+            amount = 0.0
+            blocked = '禁疗'
         else:
-            amount = base * (1 + src.perm['heal'] + src.buff_sum('heal') + src.heal_boost + out_aura + in_aura)
+            mult = 1 + src.perm['heal'] + src.buff_sum('heal') + src.heal_boost + out_aura + in_aura
+            # 减疗（词条/减益）可以叠加，但叠到 -100% 以上时旧算法会算出负数治疗量，
+            # 甚至把“治疗”变成倒扣血。这里把总系数夹在 0.2~3 之间：最多减到两成，且永远不为负。
+            mult = min(3.0, max(0.2, mult))
+            amount = base * mult
+            if amount <= 0.5:
+                blocked = '减疗'
         red = max([a.poison_heal_reduce for a in self.units
                    if a.alive and a.side != tgt.side] or [0])
         if red and tgt.dots.get('剧毒'):
             amount *= max(0.0, 1 - min(0.5, red * tgt.dots['剧毒']['stacks']))
         if src.flags.get('回春'):
             amount *= 1 + src.flags['回春'][0] / 100.0
-        healed = max(0, int(min(amount, tgt.max_hp - tgt.hp)))
+        amount = max(0.0, amount)
+        deficit = max(0.0, tgt.max_hp - tgt.hp)
+        healed = int(round(min(amount, deficit)))
+        # 血几乎满时算下来不足 1 点：静默跳过，不进日志（否则满屏“治疗 未生效”）
+        if healed < 1 and not blocked:
+            return
         self.ev('heal', src=src.name, src_side=src.side, dst=tgt.name, dst_side=tgt.side,
-                amount=healed, skill=skill, dst_hp=round(tgt.hp + healed))
+                amount=healed, skill=skill, dst_hp=round(tgt.hp + healed), blocked=blocked)
         tgt.hp = min(tgt.max_hp, tgt.hp + amount)
         if src.flags.get('护佑'):
             tgt.add_buff('dr', src.flags['护佑'][0] / 100.0, 1, src=src)
@@ -3779,7 +3821,7 @@ class Battle:
                 team = [x for x in self.units if x.alive and x.side == u.side]
                 boost = 1 + u.shield_boost + sum(a.team_shield_aura for a in team)
                 for a in team:
-                    a.shield += u.stat('威仪') * u.round_start_shield * boost
+                    a.gain_shield(u.stat('威仪') * u.round_start_shield * boost)
             if u.round_start_heal:
                 pct, dis = u.round_start_heal
                 team = [x for x in self.units if x.alive and x.side == u.side]
@@ -3875,9 +3917,9 @@ class Battle:
                 team = [x for x in self.units if x.alive and x.side == u.side]
                 if team:
                     low = min(team, key=lambda x: x.hp / max(1, x.max_hp))
-                    low.shield += u.stats['威仪'] * u.flags['庇护'][0]
+                    low.gain_shield(u.stats['威仪'] * u.flags['庇护'][0])
             if u.flags.get('护盾'):
-                u.shield += u.stats['统御'] * u.flags['护盾'][0]
+                u.gain_shield(u.stats['统御'] * u.flags['护盾'][0])
             if u.flags.get('蓄势'):
                 u.rage = min(100.0, u.rage + u.flags['蓄势'][0])
             if u.flags.get('策略追击'):
