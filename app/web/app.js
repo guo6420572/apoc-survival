@@ -440,6 +440,32 @@ function loadInventory() {
   } catch (e) { /* ignore */ }
 }
 function saveInventory() { localStorage.setItem('sg_inventory', JSON.stringify(S.inventory)); }
+
+/* ---------- 批量存档：扫荡/连战这类循环里，把 N 次 localStorage 写入合并成 1 次 ----------
+   50 连扫原本会产生 200+ 次同步写盘（每次 JSON 序列化 + 磁盘落盘），在安卓 WebView 里
+   表现为长时间卡死甚至被系统强杀（闪退）。这里在批量期间拦截 setItem，只在内存里留下
+   每个 key 的最终值，结束时统一写一次。 */
+const _rawSetItem = Storage.prototype.setItem;
+function sgBatchBegin() {
+  if (window.__sgBatch) { window.__sgBatch += 1; return; }
+  window.__sgBatch = 1;
+  window.__sgPending = window.__sgPending || {};
+  Storage.prototype.setItem = function (k, v) { window.__sgPending[k] = String(v); };
+}
+function sgBatchEnd() {
+  if (!window.__sgBatch) return;
+  window.__sgBatch -= 1;
+  if (window.__sgBatch > 0) return;
+  Storage.prototype.setItem = _rawSetItem;
+  const pending = window.__sgPending || {};
+  window.__sgPending = null;
+  for (const k in pending) {
+    try { _rawSetItem.call(localStorage, k, pending[k]); }
+    catch (e) { /* 配额满等异常不再抛出，避免整段扫荡被打断 */ }
+  }
+}
+/* 批量期间跳过整块重绘（资源条/体力条），结束后统一刷一次 */
+function sgQuiet(on) { window.__sgQuiet = on ? (window.__sgQuiet || 0) + 1 : Math.max(0, (window.__sgQuiet || 0) - 1); }
 function migrateEquipAffixes() {
   let changed = false;
   Object.keys(S.unitProgress || {}).forEach(name => {
@@ -1329,6 +1355,7 @@ function spendStamina(n) {
   S.stamina.value -= n; saveStamina(); renderStamina(); renderWallet(); return true;
 }
 function renderStamina() {
+  if (window.__sgQuiet) return;
   const v = staminaNow();
   const cap = staminaCap();
   const el = $('#staminaLine');
@@ -2816,6 +2843,7 @@ function openRes(k) {
   showScreen(target);
 }
 function renderWallet() {
+  if (window.__sgQuiet) return;   // 扫荡批量结算期间不重绘，结束后统一刷新
   const items = ['铜钱', '兵书', '将魂', '魂石', '图纸', '玄铁', '招贤令', '金符', '塔币', '秘境币', '神兵', '上古钥匙'];
   $('#wallet').innerHTML = items.map(k => `<span class="res" title="点击前往获取 ${k}" onclick="openRes('${k}')"><i class="seal" data-ch="${RES_ICON[k] || '财'}"></i><b>${S.inventory[k] || 0}</b><em>${k}</em></span>`).join('');
   renderStamina();
@@ -2830,7 +2858,10 @@ function grantRewards(lv, first) {
   return r;
 }
 function fmtRewards(r) {
-  return Object.entries(r).filter(([, v]) => v).map(([k, v]) => `${k} +${v}`).join('　');
+  // 负数（奇遇里扣体力之类）不能写成“+ -10”，内部键也要给人话
+  const NM = { stamina: '体力' };
+  return Object.entries(r).filter(([, v]) => v)
+    .map(([k, v]) => `${NM[k] || k} ${v > 0 ? '+' : '-'}${Math.abs(v)}`).join('　');
 }
 
 function syncViewToProgress() {
@@ -3144,8 +3175,18 @@ function renderSweepModal() {
   $('#sweepStart').textContent = `扫荡 ${S.sweep.count} ${sweepUnit(t)}${cost ? `（体力 ${S.sweep.count * cost}）` : ''}`;
 }
 function sweepGainHtml(totals) {
+  // 奇遇里的“随机书/随机碎片”是内部键名，战利品面板要显示成人话
+  const ALIAS = {
+    randomTacticFragment: '战法书碎片·随机', randomSkillFragment: '技能书碎片·随机',
+    randomTactic: '战法书·随机', randomSkillBook: '技能书·随机',
+  };
+  const norm = {};
+  for (const [k, v] of Object.entries(totals || {})) {
+    const kk = ALIAS[k] || k;
+    norm[kk] = (norm[kk] || 0) + (Number(v) || 0);
+  }
   // 体力属于消耗，不算战利品；日志里仍会显示奇遇的体力增减
-  const entries = Object.entries(totals).filter(([k, v]) => v && k !== 'stamina' && k !== '体力');
+  const entries = Object.entries(norm).filter(([k, v]) => v && k !== 'stamina' && k !== '体力');
   if (!entries.length) return '';
   // 资源在前，特殊物品（技能书/战法书/秘宝等）在后，便于一眼看清战利品
   const rank = k => k.startsWith('技能书·') || k.startsWith('战法书·') || k.startsWith('技能书碎片·') || k.startsWith('战法书碎片·') || k.startsWith('秘宝·') ? 1 : 0;
@@ -3200,15 +3241,20 @@ function showLastSweepLoot() {
 
 function doSweep() {
   sweepPing('sweep-run');
-  try {
-    doSweepInner();
-  } catch (e) {
+  const fail = (e) => {
     const msg = String((e && (e.stack || e.message)) || e).slice(0, 180);
     sweepPing('sweep-error-' + encodeURIComponent(msg));
-    throw e;
-  }
+    try { sgQuiet(false); sgBatchEnd(); } catch (_) { /* ignore */ }
+    flash('扫荡中断，已保留已得收益');
+    const b = $('#sweepStart');
+    if (b) { b.disabled = false; b.textContent = '重试'; }
+  };
+  try {
+    const p = doSweepInner();
+    if (p && p.catch) p.catch(fail);
+  } catch (e) { fail(e); }
 }
-function doSweepInner() {
+async function doSweepInner() {
   const t = sweepTarget();
   if (!t || !S.sweep) return;
   const cost = sweepCost(t);
@@ -3216,6 +3262,15 @@ function doSweepInner() {
   const totals = {}, logs = [];
   let done = 0, encounters = 0;
   const want = S.sweep.count || 0;
+  const startBtn = $('#sweepStart');
+  const progressEl = $('#sweepLog');
+  if (startBtn) { startBtn.disabled = true; startBtn.textContent = '扫荡中…'; }
+  if (progressEl) progressEl.innerHTML = `<div class="sweep-total">扫荡中 0 / ${want} ${unit}…</div>`;
+  /* 50 连扫的稳定性：收益在内存里累计，localStorage 写入合并成一次，
+     每 8 次让出一次事件循环 —— 否则安卓 WebView 主线程会被几百次同步写盘和
+     整块重绘钉死，等到看门狗触发就直接闪退。 */
+  sgBatchBegin(); sgQuiet(true);
+  try {
   for (let i = 1; i <= want; i++) {
     if (t.mode === 'dungeon' && dungeonLeft(t.d.id) <= 0) break;
     if (cost && !spendStamina(cost)) break;
@@ -3282,7 +3337,16 @@ function doSweepInner() {
     for (const k in r) totals[k] = (totals[k] || 0) + r[k];
     logs.push(`第 ${i} ${unit}：${line}`);
     done += 1;
+    if (progressEl && (i % 5 === 0 || i === want)) {
+      progressEl.innerHTML = `<div class="sweep-total">扫荡中 ${i} / ${want} ${unit}…</div>`;
+    }
+    if (i % 8 === 0) await new Promise(res => setTimeout(res, 0));
   }
+  } finally {
+    sgQuiet(false);
+    sgBatchEnd();
+  }
+  if (startBtn) startBtn.textContent = `已完成 ${done} ${unit}`;
   // 先渲染战利品，任何后续刷新出错都不能影响结算展示
   const gain = $('#sweepGain');
   const gainKinds = Object.values(totals).filter(v => v > 0).length;
@@ -3311,7 +3375,7 @@ function doSweepInner() {
       showLootBanner(snapshot.totals, snapshot.done, snapshot.unit);
     }
   }, 400);
-  flash(done ? `扫荡完成：${done} ${unit} · app z53` : '体力不足，未执行扫荡');
+  flash(done ? `扫荡完成：${done} ${unit}` : '体力不足，未执行扫荡');
   sweepPing('sweep-done-' + done);
   // 界面刷新放在战利品渲染之后，且单独兜底，避免某一步出错导致“看不到战利品”
   try {
