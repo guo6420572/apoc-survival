@@ -342,7 +342,8 @@ for r in RECORDS:
 
 def _power(names, cfg):
     base = sum(POWER.get(n, 0) for n in names)
-    mult = (1 + 0.08 * cfg.get('bt', 0)) * (1 + 0.05 * cfg.get('aw', 0)) * (1 + 0.15 * cfg.get('equip', 0))
+    mult = ((1 + 0.08 * cfg.get('bt', 0)) * (1 + 0.05 * cfg.get('aw', 0))
+            * (1 + 0.15 * cfg.get('equip', 0)) * cfg.get('mul', 1.0))
     return int(round(base * mult))
 
 
@@ -696,18 +697,44 @@ def _fixed_team(ch_idx, local, ch):
     return team[:5]
 
 
+# ---- 关卡难度曲线 ----
+# 设计原则：难度必须是关号的连续函数，不许出现"某个点突然跳一级"的墙，
+# 也不许出现"过了某关之后能连推两百关"的平台。
+# 四个旋钮（等级/突破/觉醒/装备）在 620 关前平滑爬到玩家上限，
+# 之后由"关隘威压" mul 继续加码（敌方属性倍率，玩家侧没有这个旋钮）。
+# 曲线末端（620~700 关）专门用来消化玩家满级后仍会继续变强的那部分战力。
+def _ramp(gid, end, power=1.0, start=1):
+    t = (gid - start) / float(max(1, end - start))
+    t = min(1.0, max(0.0, t))
+    return t ** power
+
+
+def _lerp_table(gid, table):
+    """table: [(gid, value), ...]，按关号线性插值。"""
+    if gid <= table[0][0]:
+        return table[0][1]
+    for (g0, v0), (g1, v1) in zip(table, table[1:]):
+        if gid <= g1:
+            k = (gid - g0) / float(max(1, g1 - g0))
+            return v0 + (v1 - v0) * k
+    return table[-1][1]
+
+
+# 关隘威压系数表（由 700 关实跑校准得出，见 calibrate_levels.py）
+PRESSURE_TABLE = [
+    (1, 1.000), (60, 1.000), (120, 1.030), (200, 1.080), (280, 1.140),
+    (360, 1.200), (440, 1.265), (520, 1.330), (580, 1.390), (620, 1.440),
+    (660, 1.500), (700, 1.560),
+]
+
+
 def _config_for(gid):
-    # 前期跟着玩家等级走：11-30 关 Lv5-9，之后平滑爬升
-    if gid <= 30:
-        pl = 1 + (gid - 1) // 5
-        lvl = max(1, pl - 1)
-        bt = 0
-        aw = 0
-    else:
-        lvl = min(100, 10 + (gid - 30) // 6)
-        bt = min(5, 3 + max(0, lvl - 10) // 10)
-        aw = min(6, 1 + max(0, lvl - 10) // 12)
-    return {'level': lvl, 'bt': bt, 'aw': aw, 'equip': 1 if gid >= 400 else 0}
+    lvl = 1 + round(99 * _ramp(gid, 620, 0.92))
+    bt = round(8 * _ramp(gid, 600, 1.05))
+    aw = round(10 * _ramp(gid, 620, 1.00))
+    equip = 1 if gid >= 240 else 0
+    mul = round(_lerp_table(gid, PRESSURE_TABLE), 3)
+    return {'level': lvl, 'bt': bt, 'aw': aw, 'equip': equip, 'mul': mul}
 
 
 LEVELS = []
@@ -740,6 +767,23 @@ for gid in range(11, 701):
         'volume': ch[0], 'volume_name': VOLUMES[ch[0]], 'chapter': ch[1], 'chapter_name': ch[2],
     })
 
+# ---- 难度校准表：700 关的敌阵与关隘威压由实跑校准得出 ----
+# 做法：对每关枚举候选敌阵，用基准玩家队实跑（同档 1.3 倍，代表升阶/词条），
+# 选胜率最贴近目标曲线的一套，并用 mul 微调。校准脚本 calibrate2.py / recal.py。
+# 结果落盘后此处只读，保证关卡内容确定、启动不额外耗时。
+_CAL_FILE = os.path.join(HERE, '关卡难度校准_20261214.json')
+try:
+    with open(_CAL_FILE, encoding='utf-8') as _f:
+        _CAL = json.load(_f)
+except (OSError, ValueError):
+    _CAL = {}
+
+for lv in LEVELS:
+    _c = _CAL.get(str(lv['id']))
+    if _c and _c.get('enemies') and lv['id'] > 10:      # 前 10 关是手写新手关，保持原剧情阵容
+        lv['enemies'] = list(_c['enemies'])[:5]
+        lv['config']['mul'] = float(_c.get('mul') or 1.0)
+
 for lv in LEVELS:
     lv['recommend'] = dict(lv['config'])
     lv['power'] = _power(lv['enemies'], lv['config'])
@@ -749,6 +793,13 @@ for lv in LEVELS:
             print('缺将：', n, 'in level', lv['id'])
 
 LEVELS.sort(key=lambda x: x['id'])
+
+# 战力展示做单调下限：难度已由实跑校准，但战力公式只看基础属性，
+# 会出现"后面一关战力反而比前面低"的观感问题。这里保证随关号不回落（最多 -3%）。
+_prev = 0
+for lv in LEVELS:
+    lv['power'] = max(int(lv['power']), int(_prev))
+    _prev = lv['power']
 
 # /api/levels 返回的关卡全量 JSON 只构建一次：700 关 + 3500 个敌将子字典，
 # 每次重建约 300ms，且客户端每次进入都会请求。构建后配 ETag，浏览器命中 304。

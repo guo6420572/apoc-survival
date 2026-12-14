@@ -480,11 +480,13 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
     units = []
     for names, side, cfg in ((team_a, 0, ca), (team_b, 1, cb)):
         core.LEVEL, core.BT, core.AW, core.EQUIP = cfg['level'], cfg['bt'], cfg['aw'], cfg['equip']
+        core.MUL = float(cfg.get('mul') or 1.0)
         for n in names:
             u = core.Unit(rec[n], skills[n], talents[n])
             u.side = side
             units.append(u)
         core.assign_rows([u for u in units if u.side == side])
+    core.MUL = 1.0
     if progress_a:
         for u in units:
             if u.side == 0 and u.name in progress_a:

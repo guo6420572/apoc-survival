@@ -50,7 +50,8 @@ def _guojia(b, u):
 
 T('张绣', '被动', '北地枪王',
   '开战时锁定敌方武勇最高者为“仇人”，对其伤害追加自身武勇×40%的枪伤；仇人阵亡后张绣攻击永久+20%。张绣受击时25%概率回马枪，反刺攻击者80%伤害',
-  start=lambda b, u: st(u).__setitem__('foe', max(foes(b, u), key=lambda x: x.stat('武勇'))),
+  start=lambda b, u: st(u).__setitem__('foe', (max(foes(b, u), key=lambda x: x.stat('武勇'))
+                                              if foes(b, u) else None)),
   dealt=lambda b, u, t: (t is st(u).get('foe') and flat(b, u, t, u.stat('武勇') * 0.4, '枪王仇怨')),
   kill=lambda b, u, t: (t is st(u).get('foe') and st(u).__setitem__('foe', None)
                         and P(u, 'atk', 0.20) and say(b, u, '大仇得报 攻击+20%')),
@@ -674,7 +675,10 @@ def _xinpi(b, u):
             ctrl(b, u, e, '沉默', 1, sure=True)
         say(b, u, '持节：敌方全体止步（沉默）')
     else:
-        e = max(foes(b, u), key=lambda x: x.rage)
+        fs = foes(b, u)
+        if not fs:
+            return
+        e = max(fs, key=lambda x: x.rage)
         ctrl(b, u, e, '沉默', 1, sure=True)
         say(b, u, f'只镇住了{e.name}', e)
     bf(b, u, u, 'dr', -0.15, 1)
