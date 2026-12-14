@@ -9,7 +9,7 @@ var FILES = [
   'py/engine/traits_data1.py', 'py/engine/traits_data2.py',
   'py/engine/traits_data3.py', 'py/engine/traits_data4.py'
 ];
-var BUILD = '20261214eng4';
+var BUILD = '20261214eng5';
 var ready = null;
 
 function progress(t) { self.postMessage({ type: 'progress', text: t }); }
