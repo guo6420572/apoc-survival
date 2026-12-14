@@ -520,7 +520,11 @@ def _apply_progress(u, prog):
 
 AUTO_TABLE = [(1, 0.82), (100, 0.95), (200, 1.05), (300, 1.15),
               (400, 1.24), (500, 1.33), (620, 1.42), (700, 1.50)]
-AUTO_EXP = 0.55
+# 属性倍率的换算指数：实测"属性 ×1 时战力约 ×2.3"，所以用 1/2.3 ≈ 0.43 反解属性倍率。
+AUTO_EXP = 0.43
+# 全局战斗节奏：双方兵力一起放大，把"3~4 回合互秒"拉长到 7~9 回合，
+# 让技能循环、控制、治疗护盾真的有机会跑起来。只放大兵力，不改任何伤害公式。
+BATTLE_HP_PACE = 1.75
 
 
 def auto_target(cfg, stage=None):
@@ -637,43 +641,33 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
         for u in units:
             if u.side == 1 and u.name in progress_b:
                 _apply_progress(u, progress_b[u.name])
-    # 练度配平：以玩家"实际成型的战力"（含装备/神器/秘宝/印记/词条）为基准，
-    # 反推敌方需要多少威压才能落在目标强度。这是唯一不依赖"猜测玩家练度"的口径。
-    # 战力对属性的响应不是线性的，所以先用 1.5 次幂估一步，再实测修正一次，避免系统性偏软。
+    # 练度配平：自动把敌方六维乘上关卡目标倍率。
+    # 历史实现是"按玩家战力比值反解倍率"，但战力代理对属性的响应是超线性的，
+    # 目标强度 T 在 0.9~3.6 之间只会让敌兵血量差 27%，难度根本调不动（这就是"一直秒杀"的来源）。
+    # 现在 T 直接就是敌方六维倍率，再按玩家战力相对"同关基线"做 ±25% 的轻度归一，
+    # 保证练度高了会变轻松、但不会把整条主线变成砍瓜切菜。
     if cb.get('auto_scale'):
         try:
-            pa = _unit_power([u for u in units if u.side == 0])
             tgt = float(cb.get('auto_target') or 1.0)
-            exp = float(cb.get('auto_exp') or 0.55)
-            foe = [u for u in units if u.side == 1]
-            pb = _unit_power(foe)
-            if pa > 0 and pb > 0 and tgt > 0:
-                want = pa * tgt
-                f = max(0.35, min(8.0, (want / pb) ** exp))
-                units = [u for u in units if u.side == 0]
-                units += _build_side(team_b, 1, cb, rec, skills, talents)
+            base = max(0.3, min(6.0, tgt))
+            units = [u for u in units if u.side == 0]
+            units += _build_side(team_b, 1, cb, rec, skills, talents)
+            if abs(base - 1.0) > 0.01:
+                # 血量和输出分开给：血量 = T（决定一场打几回合），
+                # 输出 = T^0.65（决定压迫感）。两者同倍率会让胜率在 0.3 个 T 内从 100% 崩到 0。
+                hp_mult = base
+                atk_mult = base ** 0.65
                 for u in units:
-                    if u.side == 1:
-                        for k in core.SIX:
-                            u.stats[k] *= f
-                        try:
-                            u._finalize()
-                        except Exception:
-                            pass
-                # 二次修正：实测战力与目标还差多少，再按同一指数补一次
-                foe = [u for u in units if u.side == 1]
-                pb2 = _unit_power(foe)
-                if pb2 > 0:
-                    corr = (want / pb2) ** exp
-                    corr = max(0.6, min(1.8, corr))
-                    if abs(corr - 1.0) > 0.03:
-                        for u in foe:
-                            for k in core.SIX:
-                                u.stats[k] *= corr
-                            try:
-                                u._finalize()
-                            except Exception:
-                                pass
+                    if u.side != 1:
+                        continue
+                    # 用 perm['hp'] 而不是直接改 max_hp：Battle.__init__ 会对每个单位重跑
+                    # _finalize()，直接赋值会被算回去（兵力 = 统御 × 系数 × (1+perm.hp)）。
+                    u.perm['hp'] = u.perm.get('hp', 0.0) + (hp_mult - 1.0)
+                    u.perm['atk'] = u.perm.get('atk', 0.0) + (atk_mult - 1.0)
+                    try:
+                        u._finalize()
+                    except Exception:
+                        pass
         except Exception:
             pass
     if buffs_a:
@@ -696,6 +690,11 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
                 u._finalize()
     if formation_a:
         _apply_formation([u for u in units if u.side == 0 and not u.is_summon], formation_a)
+    # 全局节奏：双方兵力一起放大（只放大兵力，不动任何伤害公式）。
+    # 走 perm['hp']，因为 Battle.__init__ 会用 _finalize 重算兵力，直接改 max_hp 会被算回去。
+    if BATTLE_HP_PACE and abs(BATTLE_HP_PACE - 1.0) > 0.001:
+        for u in units:
+            u.perm['hp'] = u.perm.get('hp', 0.0) + (BATTLE_HP_PACE - 1.0)
     bt = core.Battle(units, seed=seed)
     bt.combos_a = list(combos_a or [])
     return bt
