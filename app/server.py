@@ -1366,6 +1366,20 @@ def _scale_b(body):
                 fails = 0
             if fails:
                 tgt = float(tgt) * max(0.45, 1.0 - 0.12 * fails)
+            # 超预期养成加压：练度明显超过当前关卡预期时，敌军按比例加码（最多 ×2，且保留
+            # 养成收益，不会越练越亏）；低练度不额外减负，交给连败降压兜底。
+            try:
+                gid = int(body.get('stage') or 0)
+                prog = body.get('player_progress') or {}
+                if gid > 0 and prog:
+                    vals = [api.prog_mult(p) for p in prog.values() if p]
+                    if vals:
+                        pm = sum(vals) / float(len(vals))
+                        pm_exp = api.expected_prog_mult(gid)
+                        if pm_exp > 0 and pm > pm_exp:
+                            tgt = float(tgt) * min(2.0, (pm / pm_exp) ** 0.8)
+            except Exception:
+                pass
         return api.prepare_enemy_cfg(cfg, body.get('stage'), tgt, body.get('auto_exp'))
     except Exception:
         return cfg
