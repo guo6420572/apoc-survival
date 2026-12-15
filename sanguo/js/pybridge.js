@@ -30,7 +30,7 @@
   }
 
   /* ---------- JS 战斗引擎 worker ---------- */
-  var SGV = '20261214fix9';   // 与 index.html 的脚本版本戳一致，避免老 worker 被缓存复用
+  var SGV = '20261215diff1';   // 与 index.html 的脚本版本戳一致，避免老 worker 被缓存复用
   var worker = null, seq = 0, pending = {}, bootError = null;
   function startWorker() {
     if (worker) return worker;

@@ -2814,7 +2814,7 @@ class Battle:
                                 o.dots['灼烧'] = {'stacks': 1, 'turns': dur, 'src': u,
                                                   'crit': u.dot_crit, 'burn': u.burn_dot_bonus, 'lei_dr': 0.0}
                 else:
-                    if t.immune_control or kind in t.control_immune_extra:
+                    if t.immune_control or getattr(t, 'temp_immune_control', 0) > 0 or kind in t.control_immune_extra:
                         continue
                     if t.immune_control_once:
                         t.immune_control_once = False
@@ -2846,7 +2846,7 @@ class Battle:
                 self.ev('debuff', src=u.name, src_side=u.side, dst=t.name, dst_side=t.side, status='禁疗')
         if '不死' in desc and '免控' in desc:
             u.no_death_rounds = max(getattr(u, 'no_death_rounds', 0), 2)
-            u.immune_control = True
+            u.temp_immune_control = max(getattr(u, 'temp_immune_control', 0), 2)
         # 破甲标记
         m = re.search(r'(?:破甲(\d+)%|(\d+)%破甲)', desc)
         if m:
@@ -3769,6 +3769,11 @@ class Battle:
                 u.untargetable -= 1
             if u.invuln_rounds > 0:
                 u.invuln_rounds -= 1
+            # 严颜「巴郡死守」等限时不死/免控：按期数递减，不能永久残留
+            if getattr(u, 'no_death_rounds', 0) > 0:
+                u.no_death_rounds -= 1
+            if getattr(u, 'temp_immune_control', 0) > 0:
+                u.temp_immune_control -= 1
             if u.round_random_buff:
                 stat, val = self.rng.choice(u.round_random_buff)
                 u.add_buff(stat, val, 2, src=u)
@@ -3878,7 +3883,7 @@ class Battle:
                 info = u.dots.get(dot)
                 if not info:
                     continue
-                amount = u.max_hp * 0.05 * info['stacks']
+                amount = u.max_hp * 0.01 * info['stacks']
                 if dot == '灼烧' and info.get('burn'):
                     amount *= 1 + info['burn']
                 src = info.get('src')

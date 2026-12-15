@@ -13,6 +13,7 @@ import argparse
 import functools
 import json
 import os
+import random
 
 from . import core
 
@@ -361,16 +362,30 @@ def ref_mult(equip):
                       'equip': {s: equip for s in EQ_SLOTS}})
 
 
-def player_scale(progress, equip=0, k=0.90, lo=0.55, hi=3.40):
+def player_scale(progress, equip=0, k=1.50, lo=0.55, hi=3.40):
     """玩家练度相对校准基准的比值 ^k。用于让敌阵跟着练度走，
     而不是让高练度玩家把整条曲线打成一路秒杀。"""
     vals = [prog_mult(p) for p in (progress or {}).values() if p]
-    if not vals:
-        return 1.0
-    pm = sum(vals) / float(len(vals))
+    # 完全没有养成（新号）也要按基准倍率折回去：pm=1.0，而不是当 1.0 的“已配平”。
+    pm = sum(vals) / float(len(vals)) if vals else 1.0
     r = pm / max(0.5, ref_mult(equip))
     r = max(lo, min(hi, r))
     return r ** k
+
+
+def expected_prog_mult(gid):
+    """该关的预期养成倍率（与 calibrate_levels.py 的 expected_prog 同口径：
+    550 关前线性养满，用于给“远超当前关卡预期”的账号适度加压）。"""
+    try:
+        g = float(gid or 0)
+    except Exception:
+        g = 0.0
+    t = max(0.0, min(1.0, (g - 1.0) / 549.0)) if g > 0 else 0.0
+    return prog_mult({
+        'equip': {s: max(0, round(5 * t)) for s in EQ_SLOTS},
+        'bt': max(0, round(5 * t)), 'aw': max(0, round(6 * t)),
+        'star': max(0, round(5 * t)), 'dupStar': max(0, round(8 * t)),
+    })
 
 
 def scale_enemy_cfg(cfg, progress, equip=None, k=0.90):
@@ -550,13 +565,55 @@ def auto_target(cfg, stage=None):
 
 
 def prepare_enemy_cfg(cfg, stage=None, target=None, exp=None):
-    """给敌方配置挂上"按玩家实际战力配平"的参数（服务端与静态版共用一份口径）。"""
+    """给敌方配置挂上难度倍率与随机技能/战法书参数（服务端与静态版共用一份口径）。"""
     out = dict(cfg or {})
     if not out:
         return out
     out['auto_scale'] = True
     out['auto_target'] = float(target if target is not None else auto_target(out, stage))
     out['auto_exp'] = float(exp if exp is not None else AUTO_EXP)
+    out['enemy_random_books'] = True
+    if stage is not None:
+        out['stage'] = stage
+    return out
+
+
+def _enemy_random_progress(team_b, stage, skills):
+    """给敌军每名武将按 (关卡, 姓名) 确定性匹配一本随机技能书 + 一本随机战法书。"""
+    sk_pool, tk_pool = [], []
+    seen_s, seen_t = set(), set()
+    for _n, by_type in (skills or {}).items():
+        for typ, sk in (by_type or {}).items():
+            if not isinstance(sk, dict):
+                continue
+            nm = sk.get('name')
+            desc = sk.get('desc') or ''
+            if not nm or not desc:
+                continue
+            if typ in ('被动', '特色') and nm not in seen_s:
+                seen_s.add(nm)
+                sk_pool.append((nm, desc))
+            elif typ == '战法' and nm not in seen_t:
+                seen_t.add(nm)
+                tk_pool.append(dict(sk))
+    if not sk_pool and not tk_pool:
+        return {}
+    out = {}
+    base = str(stage if stage is not None else 0)
+    for n in list(dict.fromkeys(team_b or [])):
+        rng = random.Random(f'{base}|{n}')
+        prog = {}
+        if sk_pool:
+            _nm, desc = sk_pool[rng.randrange(len(sk_pool))]
+            prog['skillBook'] = {'desc': desc}
+        if tk_pool:
+            t = tk_pool[rng.randrange(len(tk_pool))]
+            prog['tacticBook'] = {
+                'skill': 1, 'name': t.get('name'), 'desc': t.get('desc') or '',
+                'main': t.get('main'), 'sub': t.get('sub'),
+                'mult': t.get('mult'), 'cd': t.get('cd'),
+            }
+        out[n] = prog
     return out
 
 
@@ -641,29 +698,28 @@ def create_battle(team_a, team_b, seed=1, level=1, bt=0, aw=0, equip=0,
         for u in units:
             if u.side == 1 and u.name in progress_b:
                 _apply_progress(u, progress_b[u.name])
-    # 练度配平：自动把敌方六维乘上关卡目标倍率。
-    # 历史实现是"按玩家战力比值反解倍率"，但战力代理对属性的响应是超线性的，
-    # 目标强度 T 在 0.9~3.6 之间只会让敌兵血量差 27%，难度根本调不动（这就是"一直秒杀"的来源）。
-    # 现在 T 直接就是敌方六维倍率，再按玩家战力相对"同关基线"做 ±25% 的轻度归一，
-    # 保证练度高了会变轻松、但不会把整条主线变成砍瓜切菜。
+    # 敌军随机技能书 + 战法书（按关卡/姓名固定，可复现）
+    if cb.get('auto_scale') and cb.get('enemy_random_books'):
+        try:
+            erp = _enemy_random_progress(team_b, cb.get('stage'), skills)
+            for u in units:
+                if u.side == 1 and u.name in erp:
+                    _apply_progress(u, erp[u.name])
+        except Exception:
+            pass
+    # 难度配平：auto_target 就是敌方六维的属性倍率（由服务端按关卡曲线 × 玩家练度系数算出）。
+    # 直接缩放六维而不是只加 perm.hp/perm.atk：统御同时影响兵力与减伤、天命影响暴击、
+    # 机变影响速度，只拉血攻会让高练度队用控制/续航把战斗拖成站桩，难度曲线失效。
     if cb.get('auto_scale'):
         try:
-            tgt = float(cb.get('auto_target') or 1.0)
-            base = max(0.3, min(6.0, tgt))
-            units = [u for u in units if u.side == 0]
-            units += _build_side(team_b, 1, cb, rec, skills, talents)
-            if abs(base - 1.0) > 0.01:
-                # 血量和输出分开给：血量 = T（决定一场打几回合），
-                # 输出 = T^0.65（决定压迫感）。两者同倍率会让胜率在 0.3 个 T 内从 100% 崩到 0。
-                hp_mult = base
-                atk_mult = base ** 0.65
+            mult = float(cb.get('auto_target') or 1.0)
+            mult = max(0.05, min(20.0, mult))
+            if abs(mult - 1.0) > 0.005:
                 for u in units:
                     if u.side != 1:
                         continue
-                    # 用 perm['hp'] 而不是直接改 max_hp：Battle.__init__ 会对每个单位重跑
-                    # _finalize()，直接赋值会被算回去（兵力 = 统御 × 系数 × (1+perm.hp)）。
-                    u.perm['hp'] = u.perm.get('hp', 0.0) + (hp_mult - 1.0)
-                    u.perm['atk'] = u.perm.get('atk', 0.0) + (atk_mult - 1.0)
+                    for k in core.SIX:
+                        u.stats[k] *= mult
                     try:
                         u._finalize()
                     except Exception:
